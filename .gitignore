@@ -1,0 +1,47 @@
+# PIAAC microdata and raw source pulls are never committed (licence terms, size).
+*.sav
+*.sas7bdat
+*.por
+*.dta
+data/
+PIAAC/
+*.rar
+*.zip
+*.7z
+*.xlsx
+*.xls
+
+# Respondent-level caches
+*.rds
+*.RData
+
+# R / R Markdown
+.Rproj.user/
+.Rhistory
+.Ruserdata
+*.Rproj
+*_cache/
+*_files/
+*.knit.md
+*.utf8.md
+Rplots.pdf
+analysis/*.html
+
+# Run logs are written on every run; only the three input files below are tracked.
+logs/*
+!logs/step0_piaac_inventory-20261001.csv
+!logs/v6_21_c2_full_window_annual_coverage-20261010.csv
+!logs/v6_22_final_cells.csv
+
+# Python
+__pycache__/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*~
+*.swp
+~$*

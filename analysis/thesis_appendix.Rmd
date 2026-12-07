@@ -1,0 +1,953 @@
+---
+title: "Birth Cohort Size, Pupil–Teacher Ratios and PIAAC Adult Skills: Appendix"
+subtitle: "v6.34 (19 October 2026; headline sample = respondents born in the survey country, fixed native-born weights; the full resident sample is a labelled comparison in A8c and A11; A6 and A10 stay full-resident records). v6.33 (17 October 2026; adds A15, the conditional wild-bootstrap Anderson–Rubin checks, and removes dead bootstrap code; no estimate changes). v6.32: the main file and the appendix use the PTR in levels with Wald intervals clustered by country × age-band cell, 49 clusters, t(48); country clustering is the labelled comparison; A10 keeps the log-PTR, country-clustered record, A13 the Anderson–Rubin sets, A14 the log-PTR comparison). Reads the state saved by thesis_main.Rmd"
+author: "Omid Abolahrari — supervisor: Prof. Lorenzo Rocco, University of Padova"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    toc_float: true
+    number_sections: true
+    theme: flatly
+    highlight: tango
+    code_folding: hide
+---
+
+<style>
+body { font-size: 11pt; line-height: 1.55; }
+h1 { color: #2c3e50; margin-top: 30px; }
+h2 { color: #34495e; margin-top: 25px; border-bottom: 2px solid #3498db; padding-bottom: 5px; }
+.intro { background: #eef4fb; border-left: 5px solid #2e86c1; padding: 10px 15px; margin: 10px 0 20px 0; }
+.flag { background: #fdeaea; border-left: 5px solid #c0392b; padding: 10px 15px; margin: 18px 0; }
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, cache = FALSE, fig.width = 9, fig.height = 5.5, fig.align = "center")
+STATE_FILE <- file.path(Sys.getenv("PIAAC_DIR", "C:/uni/PADOVA/Thesis/PIAAC"), "cache/v6_main_state.RData")
+if (!file.exists(STATE_FILE)) stop("Knit thesis_main.Rmd first: it saves the state this file reads (", STATE_FILE, ").")
+load(STATE_FILE); AR_CHK_ENV$rows <- list()                                  # functions, constants and results of the main file (global environment)
+# v6.31: the main file saves its headline (PTR in levels, Wald). They are kept under *_LV (used by A13 and A14); A1 to A9 and A11 use the same objects with the Anderson-Rubin sets added (rebuilt in `levels_record`); the log-PTR objects RES4_LOG / HEAD_FS_LOG are built there for A10 and A14.
+
+RES4_LV <- RES4; ROB_LV <- ROB; HEAD_FS_LV <- HEAD_FS; FS3_LV <- FS3; V619_LV <- V619
+knitr::opts_knit$set(root.dir = DATA_ROOT)
+suppressPackageStartupMessages({library(dplyr); library(tidyr); library(fixest); library(ggplot2); library(tinytable)})
+WINDOW <- "v6.0"                                                 # headline window; the v6.1 cells for A6 come as CELLS_V61
+source(file.path(PROJECT_ROOT, "analysis/scripts/v6_build.R"))   # CELLS, CELLS_V61, RESP, v6_cells(), v6_treat()
+source(file.path(PROJECT_ROOT, "analysis/scripts/v6_19_pared_lib.R"))   # v6.19: table helpers (A11); v6.34: full-resident comparison rows
+# v6.34: sourcing the build resets RESP and CELLS to the full resident foundation, so the populations are re-derived here exactly as in the main file and the native-born headline is set explicitly (never left to the build).
+source(file.path(PROJECT_ROOT, "analysis/scripts/v6_34_sample.R"))
+V634 <- v634_populations(RESP); RESP_FULL <- V634$full; RESP_NATIVE <- V634$native
+v634_use("full"); CELLS_FULL <- CELLS
+v634_use("native")
+RESP$w_resp <- RESP$SPFWT0 / ave(RESP$SPFWT0, RESP$iso3c, FUN = sum) * ave(rep(1, nrow(RESP)), RESP$iso3c, FUN = sum)   # every country counts by its number of (native-born) respondents
+stopifnot(SAMPLE_ID == "native", identical(sort(mk_data(HC)$rowid), sort(D0$rowid)), identical(sort(mk_data(HC_FULL, resp = RESP_FULL)$rowid), sort(D_FULL$rowid)), nrow(D0) == 19063, nrow(D_FULL) == 23641,
+          isTRUE(all.equal(mk_data(HC)$w[order(mk_data(HC)$rowid)], D0$w[order(D0$rowid)], tolerance = 0)))   # the state's headline is this population (same respondents, same fixed weights)
+```
+
+```{r levels_record}
+# v6.31: the appendix runs on the PTR in levels like the main file (TREAT = "ptr_level"). The Anderson-Rubin sets that the main file does not compute are added here (res_ar, rob(ar = TRUE), v619_run(ar = TRUE)); their caches are shared with A13.
+# The historical A10a–A10e tables are a log-PTR record; the new A10f reads the separate verified levels output: its own setup chunk switches TREAT to "ln_ptr" and A11 switches it back. RES4_LOG / HEAD_FS_LOG (the log-PTR headline of v6.27, rebuilt) serve A10 and A14.
+TREAT <- "ptr_level"
+HEAD_FS <- HEAD_FS_LV
+RES4 <- lapply(names(DOMS), function(dm) c(RES4_LV[[dm]], res_ar(D0, dm, "headline"))); names(RES4) <- names(DOMS)
+HC6 <- HC %>% filter(band != 3) %>% group_by(iso3c) %>% filter(n() >= 3) %>% ungroup()
+ROB <- bind_rows(
+  rob("R0 Headline", HC), rob("R1 No country trends (the confounded specification)", HC, fe = FE_N), rob("R2 Population weights (SPFWT0)", HC, wvar = "SPFWT0"), rob("R3 Observed-PTR cells only", HC %>% filter(ptr_interp_share == 0, ptr_spliced_share == 0)),
+  rob("R4 + age-band (cohort) fixed effects", HC, fe = FE_B, df_extra = n_distinct(HC$band) - 2), rob("R5 Predetermined controls only (no school-period controls)", HC, ctl = CTL_P),
+  rob("R6 Without ages 25–29 (age bands 4–7; countries left with fewer than three cells drop out)", HC6))
+stopifnot(abs(ROB$beta[1] - RES4_LV$NUM$iv$b) < 1e-8, abs(RES4$NUM$iv$se_h - RES4_LV$NUM$iv$se_h) < 1e-10)   # the appendix headline is the main file's headline
+V619 <- v619_run(D0, "ABIVGR", verbose = FALSE, D_full = D_FULL)
+HEAD_FS_LOG <- with_treat("ln_ptr", fs_row(D0))
+RES4_LOG <- with_treat("ln_ptr", lapply(names(DOMS), function(dm) c(res_core(D0, dm), res_ar(D0, dm, "headline")))); names(RES4_LOG) <- names(DOMS)
+log_result("A_levels_record", "levels headline numeracy 2SLS (appendix rebuild)", "ptr_level", RES4$NUM$iv$b, RES4$NUM$iv$se_h, N0, sprintf("AR %s; F %.2f", fmt_ar(RES4$NUM$ar), HEAD_FS$F_h))
+```
+
+<div class="intro">
+**What this file does.** Fifteen short appendices that support the main file: the full specification grid (A1), the exact-age first and second stage and the cells available at each age resolution (A2), the country-level first stage that explains France and the heterogeneity (A3), data sources and filling, school timing, the PTR source plot and the births plot (A4), the validation of the recovered birth year (A5) the wider cohort window that failed its gate (A6, first stage only; shown with the clustering in force when it was run) the headline under other clusterings (A7) and the robustness rows that are not in Table 6 (A8) the leave-one-country-out analysis (A9) PIAAC Cycle 1 (A10: the headline replicated in Cycle 1 at the same ages; added in v6.8), heterogeneity checks (A11) and the full descriptive statistics behind Table 3.2 of Chapter 3 (A12), the Anderson–Rubin sets for the levels (A13), the comparison with the log PTR (A14) and, since v6.33, the conditional wild-cluster-bootstrap checks of the zero null, one per plausible-value pair (A15). Nothing else from earlier versions is carried forward; the list of what was dropped is in the project notes, item (d).
+
+**Since v6.34 (19 October 2026, author decision): the headline sample is the respondents born in the survey country.** Every section that estimates on the Cycle 2 headline (A1 to A3, A7 to A9, A11, A13 to A15) uses the 19,063 native-born respondents of the 49 headline cells with the fixed weights SPFWT0 / Σ SPFWT0 over the eligible native-born respondents of each country. The full resident sample (the v6.0 to v6.33 headline, 23,641 respondents, full-resident weights) is the labelled comparison in A8 (row and Table A8c, all three domains with Anderson–Rubin checks) and A11. **A6 (the wider v6.1 window) and A10 (Cycle 1 and the pooled cycles) stay full-resident records** and are not native-born checks: A6 is a stopped historical experiment and A10 separate designs with their own windows and inference; Cycle 2 enters A10 through the full resident sample, so native-born Cycle 2 is never pooled with unrestricted Cycle 1. The decision was taken after both the full-sample and the native-born estimates had been seen (the project notes).
+
+**Since v6.32 (17 October 2026, author decision): clustering by country × age-band cell.** The headline inference of the main file and of this appendix is one-way clustering by the existing country × age-band cell (49 clusters in the headline sample, t(48) for Wald intervals and p-values; the number of cells and the degrees of freedom are taken from the estimation sample of every row, so restricted samples use their own). It is not two-way clustering by country and cohort and no cohort fixed effect is added; the sample, weights, treatment, instrument, controls, fixed effects, trends, plausible values and Rubin pooling are unchanged, so no point estimate moves. The maintained assumption is that, after the controls, country fixed effects and country trends, errors may be dependent within a cell and different cells are independent; the fixed effects and trends do not prove it. **Country clustering is kept as a labelled comparison** wherever the headline table has a clustering comparison (A1 first-stage F, A7, A9, A13); the two-way variance remains a disclosure (A7). The Anderson–Rubin sets of A13 are recomputed with cell clustering (headline) and with country clustering (comparison). **A10 (Cycle 1) is a documented exception**: it keeps the log-PTR, country-clustered record of v6.27 (its pooled-cycles design clusters a country present in both cycles as one cluster, and its first-stage gate was fixed on country clustering), and is labelled as such. The wild cluster bootstrap is a separate planned appendix task and is not part of this update.
+
+**Since v6.30 and v6.31.** The main file uses the pupil–teacher ratio in levels (pupils per teacher) with 95% Wald intervals. Since v6.31 this appendix does the same: **A1 to A9 and A11 are expressed in levels with the Wald interval as the main number** (coefficient in points per additional pupil per teacher; effects for the contrast PTR 20 → 22, i.e. 2 × the coefficient), and where a table had an Anderson–Rubin (AR) set it is kept beside the Wald interval as a labelled check. **A10 (PIAAC Cycle 1) remains a log-PTR record**: its cell files carry no PTR in levels, so its tables, text and "10% higher PTR" conversions refer to ln PTR. **A13** recomputes the AR sets for the PTR in levels (with a closed-form check of the numerical inversion), and **A14** compares the log-PTR and levels specifications on the same sample (the v6.27 log-PTR numbers are kept there and in the notes, not repeated section by section). A4, A5 and A12 are unchanged in content (their notes now say which averaging of the PTR the headline uses).
+
+**Inference note (v6.21 correction).** Every Anderson–Rubin interval in this file pools the ten plausible values, each paired with the same-numbered imputation of parental education, by Rubin's rules, as the 2SLS estimates do (the earlier versions used the mean plausible value with imputation 1). The v6.21 pooling correction is retained; v6.22 recomputes estimates after correcting the Cycle 2 exposure window. The readings rest on the AR sets.
+</div>
+
+# A1. Specification grid {#a1}
+
+<div class="intro">
+**What this section does.** Re-estimates the first stage and the numeracy 2SLS for every combination of weights {population, respondents per country, every country equal} × income control {at the school years b+m, in the year before birth b−1} × {with, without France}, re-applying the written country rule (at least 3 cells with all variables) to each income timing. **Why:** the headline is justified by the reasoning in the methodology notes (B1 and B3), not by its F; the full grid is shown so that a reader can see every neighbouring choice (Simonsohn, Simmons and Nelson 2020). The headline is also a combination that passes the gate; that is stated, not hidden.
+</div>
+
+```{r a1}
+cells_for <- function(v, fra) { b <- CELLS %>% filter(keep, n >= V6_MIN_RESP, !is.na(ln_ptr), !is.na(.data[[v]]), !is.na(edu_spend), !is.na(unemp_rate)); if (!fra) b <- b %>% filter(iso3c != "FRA"); b %>% group_by(iso3c) %>% filter(n() >= V6_MIN_CELLS) %>% ungroup() }
+GR <- expand.grid(wt = c("Population (SPFWT0)", "Respondents per country", "Senate (native-born eligible sample)"), inc = c("School years (b+m)", "Year before birth (b−1)"), fra = c("With France", "Without France"), stringsAsFactors = FALSE)
+wv <- c(`Population (SPFWT0)` = "SPFWT0", `Respondents per country` = "w_resp", `Senate (native-born eligible sample)` = "w_senate")
+A1 <- bind_rows(lapply(seq_len(nrow(GR)), function(i) { g <- GR[i, ]; v <- if (g$inc == "School years (b+m)") "ln_gdp_pc" else "ln_gdp_b1"; ctl <- sub("ln_gdp_b1", v, CTL_H)
+  D <- mk_data(cells_for(v, g$fra == "With France"), wv[[g$wt]]); fs <- fs_row(D, ctl); P <- ar_parts(D, "NUM", ctl); ar <- ar_set(P); iv <- pool_fit(D, "NUM", ctl)
+  tibble(g, headline = g$wt == "Senate (native-born eligible sample)" && g$inc == "Year before birth (b−1)" && g$fra == "With France", Countries = fs$G, Cells = fs$cells, N = fs$N, pi = fs$pi, F_h = fs$F_h, beta = iv$b, se_h = iv$se_h, ci_lo = iv$b - qt(.975, fs$ncl - 1) * iv$se_h, ci_hi = iv$b + qt(.975, fs$ncl - 1) * iv$se_h, F_ctry = fs$F_ctry, Kcl = fs$ncl, ar_lo = ar["lo"], ar_hi = ar["hi"], ar_ok = ar["bounded"]) }))
+stopifnot(abs(A1$beta[A1$headline] - ROB$beta[1]) < 1e-8, abs(A1$F_h[A1$headline] - HEAD_FS$F_h) < 1e-8)   # the headline row is the main file's headline
+A1 <- A1 %>% arrange(desc(wt == "Senate (native-born eligible sample)"), desc(wt == "Respondents per country"), desc(inc == "Year before birth (b−1)"), fra)
+show(A1 %>% transmute(Weights = wt, `Income control` = inc, Sample = fra, Countries = as.character(Countries), Cells = as.character(Cells), N = format(N, big.mark = ","), `π` = f3(pi), `F, cell` = f1(F_h), `F, country (comparison)` = f1(F_ctry), `2SLS β` = f3(beta), `SE (cell)` = f3(se_h), `95% Wald (cell)` = fci(ci_lo, ci_hi, 3), `PTR 20 → 22, points` = f2(beta * DPTR), `AR 95% (cell, check)` = ifelse(ar_ok == 0, "unbounded", sprintf("[%.2f, %.2f]", ar_lo, ar_hi))),
+     "Table A1. Specification grid: weights × income timing × France", notes = "Numeracy, PTR in levels (2SLS β in points per additional pupil per teacher); country FE + country trend; same controls except the income variable. SE, F, the Wald interval and the AR set are clustered by country × age-band cell; the Wald interval is β ± t(0.975, K − 1) × SE with K the cells of the row (49 in the rows with all countries; fewer without France or with the country rule re-applied); the AR set is a check. The country-clustered F is the robustness comparison. The country rule (at least 3 cells with all variables) is re-applied in every row, so the sample changes with the income timing (Slovakia is in at the school years, out at b−1). Population weights: SPFWT0; respondents per country: SPFWT0 rescaled so that each country sums to its number of respondents; senate: the fixed headline weights normalised over the eligible native-born respondents of each country; the retained country totals can differ. Every row uses the native-born respondents (v6.34). The headline is the first row.", bold = 1)
+for (i in 1:nrow(A1)) log_result("A1_grid", paste(A1$wt[i], A1$inc[i], A1$fra[i], sep = " | "), "ptr_level -> NUM", A1$beta[i], A1$se_h[i], A1$N[i], sprintf("F cell %.1f (country comparison %.1f); Wald [%.3f, %.3f] t(%d); AR [%.2f, %.2f]; headline %s", A1$F_h[i], A1$F_ctry[i], A1$ci_lo[i], A1$ci_hi[i], A1$Kcl[i] - 1, A1$ar_lo[i], A1$ar_hi[i], A1$headline[i]))
+```
+
+```{r a1_fig, fig.height = 6, fig.cap = "Figure A1. Specification curve: numeracy 2SLS (points per additional pupil per teacher) with the 95% Wald interval, ordered by the point estimate. The headline is in red; the rows below mark the choices of each specification."}
+sc <- A1 %>% arrange(beta) %>% mutate(id = row_number(), lo = ci_lo, hi = ci_hi)
+p1 <- ggplot(sc, aes(id, beta, colour = headline)) + geom_hline(yintercept = 0, colour = "grey70", linetype = "dashed") + geom_errorbar(aes(ymin = lo, ymax = hi), width = 0, alpha = .6) + geom_point(size = 2) +
+  scale_colour_manual(values = c(`FALSE` = "#2c3e50", `TRUE` = "#c0392b"), guide = "none") + labs(x = NULL, y = "2SLS effect of one more pupil per teacher (points)") + theme_minimal(base_size = 10) + theme(axis.text.x = element_blank())
+ch <- sc %>% transmute(id, headline, Weights = wt, Income = inc, France = fra) %>% pivot_longer(c(Weights, Income, France), names_to = "dim", values_to = "choice")
+p2 <- ggplot(ch, aes(id, choice, colour = headline)) + geom_point(shape = 15, size = 2.5) + scale_colour_manual(values = c(`FALSE` = "#2c3e50", `TRUE` = "#c0392b"), guide = "none") + labs(x = "Specification (ordered by estimate)", y = NULL) + theme_minimal(base_size = 9)
+if (requireNamespace("gridExtra", quietly = TRUE)) { g1 <- ggplotGrob(p1); g2 <- ggplotGrob(p2); mw <- grid::unit.pmax(g1$widths, g2$widths); g1$widths <- mw; g2$widths <- mw; gridExtra::grid.arrange(g1, g2, ncol = 1, heights = c(1.4, 1)) } else print(p1)
+```
+
+# A2. Exact age: first and second stage {#a2}
+
+<div class="intro">
+**What this section does.** Re-estimates the first stage and the 2SLS at annual resolution (country × birth year cells) on the respondents whose birth year is known, and next to it at 5-year resolution on exactly the same respondents (Table A2). **Why:** the 5-year bands average over five birth years; with exact age the instrument and the treatment vary by country and single birth year, which is the variation the design uses. Germany and Hungary report age in bands only and cannot enter, so this is a comparison on a subsample, not a second headline; the headline is the 5-year sample of Table 4 of the main file; the first stage of this sample is set beside the headline first stage in Table 3b of the main file. Inference is the headline's: clustered by the country × age-band cell of the respondent (the same cluster at annual and at 5-year resolution, so that the same respondents carry the same cluster in both rows), 95% Wald interval, with the AR set as a check.
+</div>
+
+```{r a2}
+ANNc <- v6_treat() %>% left_join(BIRTHS, c("iso3c", "birth_year")) %>% filter(iso3c %in% HC$iso3c, v6_in_headline_cohort(iso3c, birth_year), !is.na(ln_ptr), !is.na(ln_gdp_b1), !is.na(edu_spend), !is.na(unemp_rate), !is.na(ln_births)) %>% mutate(ptr_level = ptr) %>% select(iso3c, birth_year, ln_ptr, ptr_level, ln_births, ln_gdp_b1, edu_spend, unemp_rate)   # annual cohort series
+EXA <- RESP %>% filter(iso3c %in% HC$iso3c, band %in% V6_HEADLINE_BANDS, !is.na(birth_year), v6_in_headline_cohort(iso3c, birth_year)) %>% select(-cell)                                                                                                      # respondents with a known birth year (exact age, or France recovered)
+D5y <- EXA %>% inner_join(HC %>% select(iso3c, band, cell, tr = mid_birth_year, ln_ptr, ptr_level, ln_births, ln_gdp_b1, edu_spend, unemp_rate), c("iso3c", "band")) %>% inner_join(ANNc, c("iso3c", "birth_year"), suffix = c("", "_a"))
+D5y$w <- D5y$w_senate; D5y$pared_f <- factor(D5y$pared_imp1); D5y$ccell <- D5y$cell   # ccell: the headline age-band cell, the cluster at both resolutions
+Dy5 <- D5y                                                                        # 5-year resolution: the headline cells, same respondents
+Dya <- D5y %>% mutate(ln_ptr = ln_ptr_a, ptr_level = ptr_level_a, ln_births = ln_births_a, ln_gdp_b1 = ln_gdp_b1_a, edu_spend = edu_spend_a, unemp_rate = unemp_rate_a, tr = birth_year, band = birth_year, cell = paste(iso3c, birth_year))   # annual resolution
+est_ex <- function(D, tag, fe = FE_T) list(fs = fs_row(D, fe = fe), nfe = 1 + lengths(regmatches(fe, gregexpr("\\[", fe))), r = lapply(setNames(names(DOMS), names(DOMS)), function(dm) { P <- ar_parts(D, dm, fe = fe); iv <- pool_fit(D, dm, fe = fe); list(ar = ar_set(P), iv = iv, sd = sd_pv(D, dm), G = P$G, ci = wald_ci(iv$b, iv$se_h, P$G - 1)) }))   # no bootstrap here (v6.5 addendum); since v6.31 the Wald interval is the inference and the AR set a check
+EXA_A <- est_ex(Dya, "annual"); EXA_5 <- est_ex(Dy5, "band5")
+# share of the country-detrended annual variance of ln births and the PTR carried by the 5-year band means (same decomposition as v6.22 C1; exact-age countries, annual cohort values)
+age_band <- function(iso, by) v6_age_band(iso, by)
+CP <- Dya %>% distinct(iso3c, birth_year, ln_births, ptr_level) %>% mutate(band5 = age_band(iso3c, birth_year))
+CP$rb <- resid(lm(ln_births ~ factor(iso3c) * birth_year, CP)); CP$rp <- resid(lm(ptr_level ~ factor(iso3c) * birth_year, CP))
+CP <- CP %>% group_by(iso3c, band5) %>% mutate(rb_bm = mean(rb), rp_bm = mean(rp)) %>% ungroup()
+VS <- tibble(Variable = c("ln births", "PTR (levels)"), share = c(var(CP$rb_bm) / var(CP$rb), var(CP$rp_bm) / var(CP$rp)))
+T4b <- bind_rows(lapply(list(list(E = EXA_A, lab = "Annual (country × birth year)", D = Dya), list(E = EXA_5, lab = "5-year (country × age band)", D = Dy5)), function(z) bind_rows(lapply(names(DOMS), function(dm) { r <- z$E$r[[dm]]; f <- z$E$fs
+  tibble(Resolution = z$lab, Domain = DOMS[[dm]], Cells = as.character(f$cells), `Resid. cell df` = as.character(f$cells - z$E$nfe * f$G - 3), N = format(f$N, big.mark = ","), `π (SE)` = sprintf("%.3f (%.3f)", f$pi, f$se_h), `F, cell` = f1(f$F_h), `2SLS β (SE)` = sprintf("%.3f (%.3f)", r$iv$b, r$iv$se_h), `95% Wald` = fci(r$ci[["lo"]], r$ci[["hi"]], 3), `Clusters` = as.character(f$ncl),
+         `AR 95% (check)` = fmt_ar(r$ar), `PTR 20 → 22, SD` = f3(r$iv$b * DPTR / r$sd)) }))))
+show(T4b, "Table A2. Exact-age sample: first stage and 2SLS at annual and at 5-year resolution, same respondents",
+     notes = paste0("Respondents with a known birth year in the sample's countries (", n_distinct(D5y$iso3c), " countries; Germany and Hungary report age in bands only), nominal cohorts 1973–1997 under a common 2022 reference, ", format(nrow(D5y), big.mark = ","), " respondents in both rows. Annual: every variable is the annual cohort value, country FE + country trend in birth year. Resid. cell df = cells − (FE and trend terms per country × countries) − 3 cell-level macro controls. 5-year: the headline cells, same controls and weights. Senate weights; female, parental education, ln GDP at b−1, education spending and unemployment; ten plausible values pooled by Rubin's rules. SE, F, the Wald interval and the AR set are clustered by the headline country × age-band cell (", EXA_A$r$NUM$G, " cells in the sample; the same cluster at annual and at 5-year resolution); the Wald interval is β ± t(0.975, ", EXA_A$r$NUM$G - 1, ") × SE and the AR set uses the t(", EXA_A$r$NUM$G - 1, ") critical value (the number of cells in the sample, minus one). The cell-clustered F is the F shown; the country-clustered F is in Table 3b of the main file. The PTR is in pupils per teacher; β is in points per additional pupil per teacher. A cell-clustered F below 10 means that the first stage is weak at that resolution and the Wald interval is not reliable there; the AR set (a check) is valid whatever the strength of the instrument."))
+for (z in list(list(E = EXA_A, lab = "annual"), list(E = EXA_5, lab = "5-year"))) { f <- z$E$fs; log_result("A2_exact_age", paste(z$lab, "first stage"), "ln_births -> ptr_level", f$pi, f$se_h, f$N, sprintf("F cell %.1f (country comparison %.1f); cells %d; countries %d; clusters %d", f$F_h, f$F_ctry, f$cells, f$G, f$ncl))
+  for (dm in names(DOMS)) { r <- z$E$r[[dm]]; log_result("A2_exact_age", paste(z$lab, dm, "2SLS"), "ptr_level", r$iv$b, r$iv$se_h, f$N, sprintf("Wald [%.4f, %.4f]; AR %s; PTR 20 to 22 in SD %.3f", r$ci[["lo"]], r$ci[["hi"]], fmt_ar(r$ar), r$iv$b * DPTR / r$sd)) } }
+log_result("A2_exact_age", "share of detrended annual variance in 5-year band means", "share", VS$share[1], VS$share[2], nrow(CP), "ln births (estimate) and PTR in levels (se column); same decomposition as v6.22 C1 but with the PTR in levels")
+```
+
+At annual resolution the first stage is π = `r f3(EXA_A$fs$pi)` (SE `r f3(EXA_A$fs$se_h)`, cell-clustered F = `r f1(EXA_A$fs$F_h)`); on the same respondents at 5-year resolution it is π = `r f3(EXA_5$fs$pi)` (SE `r f3(EXA_5$fs$se_h)`, cell-clustered F = `r f1(EXA_5$fs$F_h)`). The 5-year coefficient is `r f1((EXA_5$fs$pi - EXA_A$fs$pi) / EXA_A$fs$se_h)` annual standard errors away from the annual one. The 5-year band means carry `r pc(VS$share[1])` of the country-detrended annual variance of ln births and `r pc(VS$share[2])` of that of the PTR (`r nrow(CP)` country-cohorts); the rest is variation between cohorts of the same band, which the 5-year cells average away. The decomposition is descriptive and does not show that this within-band variation is noise. `r if (EXA_A$fs$F_h < 10) "The annual first stage is weak (cell-clustered F below 10): the annual 2SLS is shown for completeness and should be read through its Anderson–Rubin set (a check), which is valid whatever the strength of the instrument, rather than through the Wald interval." else "The annual first stage passes the F > 10 level."` Numeracy 2SLS (points per additional pupil per teacher): annual β = `r f3(EXA_A$r$NUM$iv$b)` (SE `r f3(EXA_A$r$NUM$iv$se_h)`, Wald `r fci(EXA_A$r$NUM$ci[["lo"]], EXA_A$r$NUM$ci[["hi"]], 3)`, AR check `r fmt_ar(EXA_A$r$NUM$ar)`), 5-year on the same respondents β = `r f3(EXA_5$r$NUM$iv$b)` (SE `r f3(EXA_5$r$NUM$iv$se_h)`, Wald `r fci(EXA_5$r$NUM$ci[["lo"]], EXA_5$r$NUM$ci[["hi"]], 3)`, AR check `r fmt_ar(EXA_5$r$NUM$ar)`).
+
+Table A2b counts the cells that each released age resolution allows in the twelve sample countries, under the same coverage rules as the headline. Annual cells exist only where the birth year is known (not in Germany and Hungary); ten-year groups leave no cell variation once a country effect and trend are removed.
+
+```{r a2_res}
+RES3 <- read.csv(file.path(PROJECT_ROOT, "outputs/ch3_data_native", "table_3_2_native.csv"), check.names = FALSE, stringsAsFactors = FALSE)   # v6.34: native-born counts (the full-resident version stays in outputs/ch3_data)
+show(RES3 %>% transmute(Resolution, Countries = as.character(Countries), Respondents = format(as.numeric(Respondents), big.mark = ","), Cells = as.character(Cells), `Cells per country` = Cells_per_country, `Cells left after country effects and trends` = as.character(Cells_after_country_FE_and_trends)),
+     "Table A2b. Cohort cells available at annual, five-year and ten-year resolution",
+     notes = paste0("Twelve sample countries, ages 25–49, nominal cohorts 1973–1997. Annual cells need a known birth year, every cohort series and at least 30 respondents. Five- and ten-year cells need every series for at least 60% of their cohorts and at least 30 respondents; only the five-year row applies the three-cell country rule (it is the headline sample). Ten-year cells use the complete public groups 25–34 and 35–44. The last column is cells minus two per country, floored at zero; it is a count, not a model estimate. Counts are of respondents born in the survey country (v6.34). The annual row is not the ", format(nrow(D5y), big.mark = ","), "-respondent comparison sample of Table A2. Outside the twelve countries, the ten-year-only files have the following complete groups out of two: Austria 2, Denmark 1, Norway 0, Sweden 1. Source: outputs/ch3_data_native/table_3_2_native.csv (build_ch3_native.R)."))
+```
+
+
+# A3. Country-level first stage {#a3}
+
+<div class="intro">
+**What this section does.** For each country, the own-trend slope of the PTR (pupils per teacher) on ln births (cells, no controls, weights = respondents) and the country's weight share in the first stage under population weights and under senate weights. **Why:** the pooled first stage averages heterogeneous country slopes with weights; this shows who carries it. France is the largest country under population weights and has no positive slope (primary teacher posts follow enrolment, so PTR does not respond to cohort size), which is why country normalisation changes its contribution. Slopes rest on 3–5 cells and 1–3 degrees of freedom each: descriptive, not tests.
+</div>
+
+```{r a3}
+sh <- D0 %>% group_by(iso3c) %>% summarise(pop = sum(SPFWT0), sen = sum(w_senate), .groups = "drop") %>% mutate(pop = pop / sum(pop), sen = sen / sum(sen))
+own <- bind_rows(lapply(split(HC, HC$iso3c), function(d) { m <- lm(ptr_level ~ ln_births + mid_birth_year, d, weights = d$n); s <- summary(m)$coefficients["ln_births", ]; tibble(iso3c = d$iso3c[1], cells = nrow(d), slope = unname(s[1]), t = unname(s[3])) }))
+A3 <- own %>% left_join(sh, "iso3c") %>% arrange(desc(slope))
+show(A3 %>% transmute(Country = paste0(CN[iso3c], " (", iso3c, ")"), Cells = as.character(cells), `Own-trend slope` = f2(slope), `t` = f1(t), `Weight, population` = pc(pop), `Weight, senate` = pc(sen)), "Table A3. Country-level first stage and weight shares",
+     notes = "Slope of the PTR (pupils per teacher) on ln births with the country's own linear trend, no controls, weights = respondents of the cell; with 3–5 cells per country this is descriptive. Weight shares: share of the estimation sample's total weight (population = SPFWT0, senate = SPFWT0 / sum within country, as in Table 1 of the main file).")
+```
+
+```{r a3_fig, fig.cap = "Figure A3. Weight share (bars) under population and senate weights, with the country's own-trend first-stage slope above the bars. Red = no positive slope."}
+W3 <- A3 %>% pivot_longer(c(pop, sen), names_to = "weights", values_to = "share") %>% mutate(weights = recode(weights, pop = "Population weights", sen = "Senate weights"), iso3c = factor(iso3c, levels = A3 %>% arrange(desc(pop)) %>% pull(iso3c)), pos = ifelse(slope > 0, "own slope > 0", "own slope <= 0"))
+ggplot(W3, aes(iso3c, 100 * share, fill = pos)) + geom_col(width = .75) + geom_text(aes(label = sprintf("%+.2f", slope)), vjust = -.4, size = 2.8) + facet_wrap(~weights, ncol = 1) + scale_fill_manual(values = c("own slope > 0" = "#2c3e50", "own slope <= 0" = "#c0392b"), name = NULL) +
+  labs(x = NULL, y = "share of the first stage's weight (%)") + theme_minimal(base_size = 10) + theme(legend.position = "bottom", strip.text = element_text(face = "bold", hjust = 0))
+```
+
+# A4. Data sources and filling {#a4}
+
+<div class="intro">
+**What this section does.** For every country in the sample, the source of each series and how much of the PTR (and of the other macro series) is observed, spliced or interpolated. **Why:** spliced and interpolated values are different problems (methodology notes B5): a splice rescales a national series to UIS and is absorbed by the country effect and trend, while an interpolated value misses exactly the birth-driven swing in its year and biases the 2SLS away from zero. Table 1 of the main file gives the same shares in short form; row R3 of Table 6 drops every cell with a spliced or interpolated PTR value.
+</div>
+
+```{r a4}
+src_ptr <- c(CZE = "UIS", DEU = "UIS", ESP = "UIS; WDI archive (2 values)", FIN = "UIS; Statistical Yearbook of Finland 1985–93 (scaled to the 1990 WDI-archive value); 1994–95 interpolated", FRA = "UIS; WDI archive (1978, 1983); 1990–92 interpolated", GBR = "England DfE bulletin to 2000, UIS chained after 2000",
+             HUN = "UIS", IRL = "UIS; WDI archive (1 value)", ITA = "UIS", LTU = "UIS; WDI archive (2 values)", LVA = "UIS", PRT = "UIS; WDI archive (1988, 1995); PORDATA/DGEEC public first cycle spliced for 1989 and 1996–99")
+A4 <- HC %>% group_by(iso3c) %>% summarise(obs = weighted.mean(ptr_obs_share, n_ptr), spl = weighted.mean(ptr_spliced_share, n_ptr), int = weighted.mean(ptr_interp_share, n_ptr), gdp_i = weighted.mean(gdp_interp_share, n_years, na.rm = TRUE), edu_i = weighted.mean(edu_interp_share, n_years, na.rm = TRUE), une_i = weighted.mean(unemp_interp_share, n_years, na.rm = TRUE), .groups = "drop")
+show(A4 %>% transmute(Country = paste0(CN[iso3c], " (", iso3c, ")"), `PTR source` = src_ptr[iso3c], `PTR obs.` = pc(obs), `PTR spliced` = pc(spl), `PTR interp.` = pc(int), `GDP interp.` = pc(gdp_i), `Educ. interp.` = pc(edu_i), `Unemp. interp.` = pc(une_i)), "Table A4. Sources and filling, by country",
+     notes = "Common sources. Births: UN World Population Prospects 2024 (all countries). PTR: UNESCO Institute for Statistics, primary pupil–teacher ratio (national series where stated). GDP per capita: Penn World Table 11.0 (rgdpna / pop), with the Maddison series (Our World in Data) rescaled at the first overlap year for earlier years. Education spending (% GDP): UIS government expenditure on education (XGDP.FSGOV), Eurostat COFOG function 09 where UIS has no value; Italy 1990–92 ISTAT COFOG spliced at 1993. Unemployment: WDI national estimates (SL.UEM.TOTL.NE.ZS), with AMECO supplements. Archived additions in the broader candidate panel also include SL.UEM.TOTL.ZS modelled ILO estimates; their original codes are preserved in the audit provenance table. Those modelled additions do not supply the headline mid-primary unemployment values. Filling rule for every series: linear interpolation between two real observations at most 4 years apart, never extrapolation. Shares are of the cohort-years used in the country's cells. GDP interpolation shares refer to b−1, the headline GDP control date; school-period GDP has separate flags.")
+```
+
+**School timing.** The PTR, education spending and unemployment are dated at each cohort's mid-primary school year, b + m with m = a + 1 + (d − 1)/2, from the official entry age a and duration d that UIS records for the year the cohort starts school (Table A4b).
+
+```{r a4_timing}
+TIM_A4 <- read.csv(file.path(PROJECT_ROOT, "outputs/ch3_data", "table_3_4.csv"), check.names = FALSE, stringsAsFactors = FALSE)
+show(TIM_A4 %>% transmute(Country, `Entry age` = as.character(Entry_age), `Primary duration (years)` = Primary_duration_years, `Mid-primary m (years after birth)` = Midprimary_m_years_after_birth, `Cohorts with fallback entry age` = as.character(Fallback_entry_age_cohorts), `Nominal cohorts` = as.character(Nominal_cohorts)),
+     "Table A4b. Official primary entry age, duration and mid-primary timing, nominal cohorts 1973–1997",
+     notes = "Entry age a and duration d are the UIS official values for each cohort's starting school year (labeled by the calendar year in which it ends); m = a + 1 + (d − 1)/2. A half-year m averages the two adjacent school years in levels before the PTR is averaged over the cohort years (the PTR enters in levels). Fallback: where no single entry age is consistent with the recorded series (Ireland, 1990 cohort), the entry age of the school year that begins when the cohort is six is used. These are official structures, not observed school histories. Source: UIS; outputs/ch3_data/table_3_4.csv.")
+```
+
+```{r a4_fig_ptr, echo = FALSE, out.width = "100%", fig.cap = "Figure A4a. Primary pupil–teacher ratios by school year and source, 1980–2009. Symbols distinguish UIS observations, accepted WDI archive values, England DfE values, spliced values and interpolations; rings mark school-year values used by the retained cohorts. England is the PTR territory for the United Kingdom sample."}
+knitr::include_graphics(file.path(PROJECT_ROOT, "outputs/ch3_data", "ch3_fig1_ptr_sources.png"), rel_path = FALSE)
+```
+
+```{r a4_fig_births, echo = FALSE, out.width = "100%", fig.cap = "Figure A4b. Live births by nominal birth year, 1973–1997, indexed to 1973 = 100. Solid lines: UN WPP 2024 live births; dashed lines: linear fits over the cohorts in each country's retained cells; darker shading: years outside the final cells. United Kingdom births are national, while the sample and the PTR concern England."}
+knitr::include_graphics(file.path(PROJECT_ROOT, "outputs/ch3_data", "ch3_fig2_births.png"), rel_path = FALSE)
+```
+
+
+# A5. Birth-year recovery {#a5}
+
+<div class="intro">
+**What this section does.** Validates the birth-year recovery on every Cycle 2 file that has exact age (`AGE_R`), where the recovered year can be compared with the survey year minus age, and reports the same quantities for France, where age is withheld. **Why:** France enters the headline only through this recovery. The table is read from `PIAAC/data/stepD2_validation.csv` and `stepD2_scan.csv`, written by the recovery scripts (now in `scripts/archive/`); the recovered birth year itself is in the respondent file built by `v6_build.R`.
+</div>
+
+```{r a5}
+val <- read.csv(file.path(P, "stepD2_validation.csv")) %>% filter(cycle == 2, pct_recovered > 0); scan <- read.csv(file.path(P, "stepD2_scan.csv")) %>% filter(cycle == 2, file == "FRA")
+A5 <- bind_rows(val %>% transmute(File = file, N = n, rec = pct_recovered, two = pct_2plus_sources, w1 = pct_within1, md = mean_diff, b5 = pct_b5_con_agree),
+                scan %>% transmute(File = "FRA (age withheld)", N = n, rec = pct_recovered, two = pct_2plus, w1 = NA_real_, md = NA_real_, b5 = if ("consistent_AGEG10LFS" %in% names(scan)) as.numeric(consistent_AGEG10LFS) else NA_real_))
+fmtp <- function(x) ifelse(is.na(x), "–", sprintf("%.1f%%", x))
+show(A5 %>% transmute(`Cycle 2 file` = File, N = format(N, big.mark = ","), `Birth year recovered` = fmtp(rec), `From 2+ sources` = fmtp(two), `Within ±1 of survey year − age` = fmtp(w1), `Mean difference (years)` = ifelse(is.na(md), "–", sprintf("%.2f", md)), `5-year band agrees (constrained by 10-year band)` = fmtp(b5)),
+     "Table A5. Validation of the recovered birth year", notes = "Cycle 2 files with exact age and at least one recovered birth year (GBR and PRT have no year variables, so nothing can be recovered there; FIN and ITA are only partly covered). Recovered birth year = median over the available (event year − age at event) pairs; a pair is used only if both values are valid and the implied year is plausible. Difference = (assumed survey year 2022 − AGE_R) − recovered year; one-year differences reflect the interview date. For France the comparison with AGE_R is not possible; the last column gives its agreement with the published 10-year band (1.1% of respondents have no recovered year: no education or work events to date, much lower scores, dropped).")
+```
+
+# A6. Wider cohort window (v6.1), first stage only {#a6}
+
+<div class="intro">
+**What this section does.** Reports what happened when the original window was widened from birth cohorts 1975–1995 to respondents aged 25–59 (birth years 1963–1997) with a common age² control, as the v6.1 amendment of the project notes fixed in advance: the sample against the headline, the first stage, and the country slopes that explain it. **Why it is here and not in the main file:** the amendment stated the gate (first-stage F above 10 by country and two-way) before any estimate on the new window. It was not passed, so the amendment required stopping before any second stage. **No second stage was run on this window.** **Since v6.34 this section is a historical full-resident record:** it uses the full resident respondents and weights of v6.0 to v6.33 and is not recomputed on the native-born headline sample, and its numbers are not a native-born check. The gate was set and failed on the log-PTR first stage; the first stage below is re-estimated with the PTR in levels (as the rest of this appendix), and the decision to stay with the v6.0 window is not revisited.
+</div>
+
+```{r a6_sample}
+HC61 <- CELLS_V61 %>% filter(in_sample); D61 <- mk_data(HC61, resp = RESP_FULL)   # v6.34: A6 is a historical full-resident record (CELLS_V61 is built with full-resident counts); it is not a native-born check
+agel <- function(b) paste0(D0_B5$lo[match(b, D0_B5$code)], "–", D0_B5$hi[match(b, D0_B5$code)])
+sm6 <- function(C) C %>% filter(headline) %>% group_by(iso3c) %>% summarise(cells = n(), N = sum(n), .groups = "drop")
+added <- CELLS_V61 %>% filter(headline) %>% anti_join(CELLS_FULL %>% filter(headline), c("iso3c", "band")) %>% group_by(iso3c) %>% summarise(added = paste(agel(band), collapse = ", "), .groups = "drop")
+S6 <- tibble(iso3c = sort(unique(CELLS_V61$iso3c))) %>% left_join(sm6(CELLS_FULL) %>% rename(c60 = cells, n60 = N), "iso3c") %>% left_join(sm6(CELLS_V61) %>% rename(c61 = cells, n61 = N), "iso3c") %>% left_join(added, "iso3c") %>%
+  mutate(across(c(c60, n60, c61, n61), ~ replace_na(.x, 0L)), added = replace_na(added, "–"), status = ifelse(c61 >= V6_MIN_CELLS, "in", "out (fewer than 3 cells)")) %>% arrange(desc(c61 >= V6_MIN_CELLS), iso3c)
+tot6 <- tibble(Country = "Total (in the sample)", `Cells, v6.0` = as.character(sum(S6$c60[S6$c60 >= 3])), `Cells, v6.1` = as.character(sum(S6$c61[S6$c61 >= 3])), `N, v6.0` = format(sum(S6$n60[S6$c60 >= 3]), big.mark = ","), `N, v6.1` = format(sum(S6$n61[S6$c61 >= 3]), big.mark = ","), `Added cells (age band)` = "", Status = "")
+show(bind_rows(S6 %>% transmute(Country = paste0(CN[iso3c], " (", iso3c, ")"), `Cells, v6.0` = as.character(c60), `Cells, v6.1` = as.character(c61), `N, v6.0` = format(n60, big.mark = ","), `N, v6.1` = format(n61, big.mark = ","), `Added cells (age band)` = added, Status = status), tot6),
+     "Table A6a. Sample of the wider window (v6.1) against the headline (v6.0)", notes = "Cells with all headline variables and at least 30 respondents; a country needs at least 3 (the written rule). v6.0: birth nominal cohorts 1973–1997 under a common 2022 reference (the headline). v6.1: respondents aged 25–59 at the survey, i.e. age bands 25–29 to 55–59 (birth years 1963–1997). Added cells are the age bands that have all headline variables under v6.1 but not under v6.0.", bold = nrow(S6) + 1)
+```
+
+```{r a6_lost}
+LOST6 <- CELLS_V61 %>% filter(!headline) %>% mutate(why = apply(cbind(ifelse(!keep, "PTR", NA), ifelse(is.na(ln_gdp_b1), "GDP before birth", NA), ifelse(is.na(edu_spend), "education spending", NA), ifelse(is.na(unemp_rate), "unemployment", NA), ifelse(n < V6_MIN_RESP, "fewer than 30 respondents", NA)), 1, function(x) paste(na.omit(x), collapse = " + ")), age = agel(band)) %>% group_by(iso3c, why) %>% summarise(ages = paste(age, collapse = ", "), k = n(), .groups = "drop") %>% arrange(iso3c, desc(k))
+show(LOST6 %>% transmute(Country = paste0(CN[iso3c], " (", iso3c, ")"), `Age bands without a headline cell (v6.1)` = ages, `Missing` = why), "Table A6b. Cells lost under the wider window, and why",
+     notes = "Age bands 25–29 to 55–59 of every European Cycle 2 candidate country that lack at least one headline variable. Series are the ones already in the build (UIS PTR, UIS/Eurostat education spending, WDI/AMECO unemployment, PWT/Maddison GDP); no new source was searched and unemployment before 1990 in the post-communist countries is not coded.")
+```
+
+```{r a6_fs}
+ctls6 <- c(`(1) No macro controls` = "female + pared_f", `(2) + ln GDP pc at b−1` = "female + pared_f + ln_gdp_b1", `(3) + education spending` = "female + pared_f + ln_gdp_b1 + edu_spend", `(4) + unemployment (the v6.0 headline controls)` = "female + pared_f + ln_gdp_b1 + edu_spend + unemp_rate",
+           `(5) + age² = v6.1 headline` = paste(CTL_H, "+ age2"))
+FS6 <- bind_rows(lapply(names(ctls6), function(n) fs_row(D61, ctls6[[n]]) %>% mutate(spec = n, .before = 1)))
+tw1 <- function(D, ctl) { m <- suppressWarnings(feols(as.formula(sprintf("%s ~ ln_births + %s | %s", TRT(), ctl, FE_T)), D, weights = ~w, vcov = VC$tw)); c(se = unname(se(m)["ln_births"]), F = unname((coef(m)["ln_births"] / se(m)["ln_births"])^2)) }   # v6.27: the two-way first stage is defined and is the clustering the v6.1 gate was set on
+TW6 <- t(sapply(ctls6, function(ctl) tw1(D61, ctl))); FS6$se_tw <- TW6[, "se"]; FS6$F_tw <- TW6[, "F"]; HEAD_TW <- tw1(D_FULL, CTL_H)   # v6.34: the full-resident headline of the time
+show(FS6 %>% transmute(Controls = spec, `π` = f3(pi), `SE (two-way)` = f3(se_tw), `SE (country)` = f3(se_ctry), `SE (cell)` = f3(se_cell), `F, cell` = f1(F_cell), `F, country` = f1(F_ctry), `F, two-way` = f1(F_tw)), "Table A6c. First stage on the wider window (v6.1): build-up of the controls",
+     notes = paste0("Same ", FS6$cells[1], " cells, ", FS6$G[1], " countries and ", format(FS6$N[1], big.mark = ","), " respondents in every column; senate weights; country FE + country trend; female and parental education in every column. age² = (age at the band midpoint / 10)², common to all countries (its linear part is absorbed by the country trend). The two-way covariance matrix (7 age-band clusters) is not positive definite in columns (2) to (5) and is repaired by fixest. Gate as fixed in the v6.1 amendment: F above 10 by country and two-way: the headline column gives ", f1(FS6$F_ctry[5]), " by country and ", f1(FS6$F_tw[5]), " two-way, so the gate is ", if (FS6$F_tw[5] < 10) "**not passed**" else "**passed in levels** (it failed on the log-PTR first stage, F 9.1, on which it was set and on which the decision was taken; no second stage was run and the decision is not revisited)", " on the clustering it was set on (the headline of the main file is clustered by country × age-band cell since v6.32, by country from v6.27 to v6.31; the two-way first stage is defined and is shown here as when the gate was run; the cell and country F are shown beside it; the SE and F columns of this table labelled two-way are the two-way ones, which an earlier version of this table filled with the headline columns by mistake). The cell-clustered F is the headline-clustering F and is not used to revisit the decision. π is in pupils per teacher per unit of ln births."), bold = 5)
+for (i in 1:5) log_result("A6_v61_first_stage", names(ctls6)[i], "ln_births -> ptr_level", FS6$pi[i], FS6$se_tw[i], FS6$N[i], sprintf("F cell %.1f, country %.1f, two-way %.1f; first stage only, no second stage on v6.1", FS6$F_cell[i], FS6$F_ctry[i], FS6$F_tw[i]))
+```
+
+```{r a6_slopes}
+own_slope <- function(Hx) bind_rows(lapply(split(Hx, Hx$iso3c), function(d) { m <- lm(ptr_level ~ ln_births + mid_birth_year, d, weights = d$n); tibble(iso3c = d$iso3c[1], cells = nrow(d), slope = unname(coef(m)["ln_births"])) }))
+HC61a <- HC61 %>% filter(band %in% 3:7)   # ages 25-49 (birth years 1973-97, full bands): the headline age bands without the added 50-59 cells
+SL <- own_slope(HC61a) %>% rename(c60 = cells, s60 = slope) %>% left_join(own_slope(HC61) %>% rename(c61 = cells, s61 = slope), "iso3c") %>% mutate(d = s61 - s60) %>% arrange(desc(c61 - c60), d)
+pool_slope <- function(Hx, Dx) { wc <- Dx %>% group_by(iso3c, band) %>% summarise(wc = sum(w), .groups = "drop"); a <- Hx %>% left_join(wc, c("iso3c", "band")) %>% mutate(tr = mid_birth_year)
+  f <- function(y) resid(feols(as.formula(paste(y, "~ ln_gdp_b1 + edu_spend + unemp_rate | iso3c + iso3c[tr]")), a, weights = ~wc)); x <- f("ln_births"); y <- f("ptr_level"); sum(a$wc * x * y) / sum(a$wc * x^2) }
+PS <- c(v60 = pool_slope(HC61a, D61), v61 = pool_slope(HC61, D61))   # D61: full resident respondents (historical record)
+sl <- function(k, col) SL[[col]][SL$iso3c == k]
+show(bind_rows(SL %>% transmute(Country = paste0(CN[iso3c], " (", iso3c, ")"), `Cells, ages 25–49` = as.character(c60), `Slope, ages 25–49` = f2(s60), `Cells, ages 25–59` = as.character(c61), `Slope, ages 25–59` = f2(s61), Change = sprintf("%+.2f", d)),
+                tibble(Country = "Pooled (cell level, after FE, trend, macro controls)", `Cells, ages 25–49` = as.character(nrow(HC61a)), `Slope, ages 25–49` = f2(PS["v60"]), `Cells, ages 25–59` = as.character(nrow(HC61)), `Slope, ages 25–59` = f2(PS["v61"]), Change = sprintf("%+.2f", PS["v61"] - PS["v60"]))),
+     "Table A6d. Own-country first-stage slope (PTR on ln births, pupils per teacher): the 25–49 cells against adding the 50–59 cells",
+     notes = "Both columns use the v6.1 cells (full five-birth-year bands). Ages 25–49 (bands 25–29 to 45–49, birth years 1973–97) are the headline age bands; the corrected headline now also uses the full five-year bands, so this comparison isolates the added 50–54 and 55–59 cells (born 1963–72). Country rows: slope of the PTR (pupils per teacher) on ln births with the country's own linear trend, no controls, weights = respondents of the cell (as in Table A3). Pooled row: slope of the cell-level added-variable plot of the main file's Figure 1 (country FE, country trend, ln GDP at b−1, education spending and unemployment partialled out; senate weight of the cell). Descriptive: 3–7 cells per country.", bold = nrow(SL) + 1)
+```
+
+**Reading.** The wider window adds `r sum(S6$c61[S6$c61 >= 3] - S6$c60[S6$c61 >= 3])` cells to the sample, all in the age bands `r paste(sort(unique(unlist(strsplit(S6$added[S6$added != "–" & S6$c61 >= 3], ", ")))), collapse = " and ")` (born 1963–72), in `r paste(S6$iso3c[S6$added != "–" & S6$c61 >= 3], collapse = ", ")`; no country passes or fails the 3-cell rule because of them, and the post-communist countries gain nothing (Table A6b). The own-country slopes (ages 25–49 against ages 25–59, Table A6d) go from `r f2(sl("GBR", "s60"))` to `r f2(sl("GBR", "s61"))` in the United Kingdom, from `r f2(sl("FIN", "s60"))` to `r f2(sl("FIN", "s61"))` in Finland and from `r f2(sl("PRT", "s60"))` to `r f2(sl("PRT", "s61"))` in Portugal, and the pooled cell-level slope goes from `r f2(PS["v60"])` to `r f2(PS["v61"])` pupils per teacher per unit of ln births. The first-stage coefficient on the individual-level data goes from `r f3(HEAD_FS_FULL$pi)` in the full-resident headline of the time (v6.33) to `r f3(FS6$pi[4])` on the wider window with the same controls, and its two-way standard error from `r f3(HEAD_TW[["se"]])` to `r f3(FS6$se_tw[4])`; with the age² control the two-way F is `r f1(FS6$F_tw[5])`, `r if (FS6$F_tw[5] < 10) "below the gate" else "above 10, i.e. the gate would be passed with the PTR in levels (it was set and failed on the log PTR)"`. `r if (PS["v61"] < PS["v60"]) "One reading (a reading, not a test): in the older cohorts PTR follows births less: the baby boom of the 1960s was large and anticipated, so teacher supply was expanded to meet it, while the instrument has bite for short-run, unanticipated swings in cohort size (the mechanism that also accounts for France, Table A3); a linear country trend also fits a 35-year boom-and-bust series poorly. " else "The pooled slope does not fall when the 50–59 cells are added in levels, so the explanation offered under the log PTR (a boom anticipated by teacher supply) is not supported by this table. "`The country-clustered F of the age² column (`r f1(FS6$F_ctry[5])`) is not credible as evidence of strength on its own: π moves from `r f3(FS6$pi[4])` in column (4) to `r f3(FS6$pi[5])` in column (5), and the 12-cluster standard error from `r f3(FS6$se_ctry[4])` to `r f3(FS6$se_ctry[5])`. The headline stays the v6.0 specification: the decision was taken on the log-PTR first stage (v6.2) and no second stage was run on the wider window.
+
+# A7. Other clusterings (country comparison, two-way disclosure) and leverage {#a7}
+
+<div class="intro">
+**What this section does.** Shows the headline (clustered by country × age-band cell, 49 clusters, t(48), since v6.32) beside the other ways of clustering: the country-clustered comparison (12 clusters, t(11), the headline of v6.27 to v6.31), and the two-way disclosure; and how the identifying variation of the instrument is spread over the countries. **Why:** cell clustering allows dependence within a country × age-band cell and treats different cells as independent; country clustering also allows dependence between the age bands of one country and is kept to show how sensitive the inference is to that assumption. Clustering by country and age band (two-way) is not reported anywhere. In the full resident sample, the headline up to v6.33, its variance for the 2SLS coefficient with five age bands was negative before fixest's eigenvalue repair in most plausible-value pairs (v6.27), which is why it was dropped; the row below counts the negative pairs in the current sample, and the choice of inference is not revisited on that count. Italy and Ireland carry most of the identifying variation (Table A7c), so the Anderson–Rubin sets are shown beside the headline as checks. The decision to cluster by cell was taken by the author and not on the basis of the intervals below; none of the columns is chosen for being wider or narrower, and whether zero is inside is reported as found. Point estimates are identical in every column.
+</div>
+
+```{r a7}
+A7a <- tibble(Clustering = c("Cell (country × age band; headline since v6.32)", "Country (comparison; headline v6.27 to v6.31)"), Clusters = c(NCL0, G0), `π` = f3(HEAD_FS$pi), SE = c(f3(HEAD_FS$se_cell), f3(HEAD_FS$se_ctry)), F = c(f1(HEAD_FS$F_cell), f1(HEAD_FS$F_ctry)), `t reference` = c(sprintf("t(%d)", NCL0 - 1), sprintf("t(%d)", G0 - 1)))
+show(A7a %>% mutate(Clusters = as.character(Clusters)), "Table A7a. Headline first stage under two clusterings", notes = "Same estimate (π) in both rows; F = squared t statistic. The headline is the cell row. The gate set by the supervisor is F above 10, preferably above 20. The two-way first stage (country and age band) is defined; it is reported only in A6 for the wider window, where the gate was set on it.", bold = 1)
+TWR <- lapply(names(DOMS), function(dm) tw_raw_iv_var(D0, dm)); names(TWR) <- names(DOMS); TWNEG <- sapply(TWR, function(v) sum(v < 0))
+A7r <- function(lab, f) setNames(data.frame(lab, t(vapply(RES4, f, character(1))), check.names = FALSE), c("", unname(DOMS)))
+A7b <- rbind(
+  A7r("2SLS β (points per additional pupil per teacher)", function(r) f3(r$iv$b)),
+  A7r(sprintf("SE, clustered by country × age-band cell (headline; %d clusters, t(%d))", NCL0, NCL0 - 1), function(r) f3(r$iv$se_h)), A7r("   95% Wald interval, cell (headline)", function(r) fci(r$ci[["lo"]], r$ci[["hi"]], 3)),
+  A7r(sprintf("SE, clustered by country (comparison; %d clusters, t(%d))", G0, G0 - 1), function(r) f3(r$iv$se_ctry)), A7r("   95% Wald interval, country (comparison)", function(r) fci(r$ci_c[["lo"]], r$ci_c[["hi"]], 3)),
+  A7r(sprintf("   p-value, cell (headline), Wald t(%d)", NCL0 - 1), function(r) f3(r$p)), A7r(sprintf("   p-value, country (comparison), Wald t(%d)", G0 - 1), function(r) f3(r$p_c)),
+  A7r(sprintf("PTR %d → %d: change in score points (%d × β)", PTR_REF, PTR_NEW, DPTR), function(r) f2(r$iv$b * DPTR)), A7r("   95% Wald interval, cell (headline), score points", function(r) fci(r$ci[["lo"]] * DPTR, r$ci[["hi"]] * DPTR, 2)),
+  A7r(sprintf("PTR %d → %d: change in SD of the score", PTR_REF, PTR_NEW), function(r) f3(r$iv$b * DPTR / r$sd)), A7r("   95% Wald interval, cell (headline), in SD", function(r) fci(r$ci[["lo"]] * DPTR / r$sd, r$ci[["hi"]] * DPTR / r$sd, 3)),
+  A7r("AR 95%, clustered by cell (check; headline clustering; t(48))", function(r) fmt_ar(r$ar)), A7r("AR 95%, clustered by country (check; comparison; t(11))", function(r) fmt_ar(r$arctry)),
+  A7r("Zero inside: Wald cell | Wald country | AR cell | AR country", function(r) paste(c(r$ci[["lo"]] <= 0 && r$ci[["hi"]] >= 0, r$ci_c[["lo"]] <= 0 && r$ci_c[["hi"]] >= 0, ar_contains_zero(r$ar), ar_contains_zero(r$arctry)), collapse = " | ")),
+  setNames(data.frame("Country and age band (two-way): no SE or interval is reported", t(sprintf("variance negative before repair in %d of %d pairs", TWNEG, NPV)), check.names = FALSE), c("", unname(DOMS))))
+rownames(A7b) <- NULL
+show(A7b, "Table A7b. Headline 2SLS under cell clustering and the country comparison",
+     notes = paste0("Same 2SLS estimate in every row. Cell: one-way variance by country × age-band cell, t(", NCL0 - 1, ") critical value (the headline since v6.32). Country: one-way by country, t(", G0 - 1, ") (the comparison; the headline of v6.27 to v6.31). Wald intervals: β ± t × SE with the t reference of that row. AR sets (checks) pool the ten plausible-value / imputation pairs by Rubin's rules. Two-way row: the number of pairs in which the variance of the 2SLS coefficient clustered by country and age band (country + age band − cell) is negative before fixest's eigenvalue repair (numeracy value per pair: ", paste(sprintf("%.2f", TWR$NUM), collapse = ", "), "); in the full resident sample the repaired SE changed with the units of the controls (for the PTR in levels, numeracy: 1.75 and 3.04 after rescaling spending and unemployment to fractions; outputs/ptr_levels_experiment_20261016/report.md, section 7), so it is not reported. The two-way first stage is not affected."), bold = 2)
+for (dm in names(RES4)) { r <- RES4[[dm]]; log_result("A7_other_clustering", paste(dm, "2SLS, cell (headline)"), "ptr_level", r$iv$b, r$iv$se_h, N0, sprintf("AR cell %s; t(%d)", fmt_ar(r$ar), NCL0 - 1))
+  log_result("A7_other_clustering", paste(dm, "2SLS, country (comparison)"), "ptr_level", r$iv$b, r$iv$se_ctry, N0, sprintf("AR country %s; Wald [%.4f, %.4f] t(%d)", fmt_ar(r$arctry), r$ci_c[["lo"]], r$ci_c[["hi"]], G0 - 1))
+  log_result("A7_other_clustering", paste(dm, "two-way, negative pairs before repair"), "n_negative", TWNEG[[dm]], NA, N0, sprintf("pairs with negative two-way variance of the 2SLS coefficient: %d of %d; values %s", TWNEG[[dm]], NPV, paste(sprintf("%.1f", TWR[[dm]]), collapse = " "))) }
+log_result("A7_other_clustering", "first stage by cell / country", "ln_births -> ptr_level", HEAD_FS$pi, HEAD_FS$se_cell, N0, sprintf("F cell %.1f (headline); country %.1f (SE country %.3f)", HEAD_FS$F_cell, HEAD_FS$F_ctry, HEAD_FS$se_ctry))
+```
+
+```{r a7c}
+LV <- leverage_tab(D0)
+A7c <- bind_rows(tibble(Country = paste0(CN[names(LV$share)], " (", names(LV$share), ")"), `Share of the residualized instrument variance` = pc(unname(LV$share)), Cumulative = pc(cumsum(unname(LV$share)))),
+                 tibble(Country = "Effective number of countries, 1 / Σ share²", `Share of the residualized instrument variance` = f1(LV$eff), Cumulative = ""))
+show(A7c, "Table A7c. Leverage: each country's share of the identifying variation of the instrument", notes = "Share of the senate-weighted sum of squared residuals of ln births after the headline controls (imputation 1), country fixed effects and country trends. The effective number of countries is the inverse of the sum of squared shares: with equal shares it would be 12.", bold = nrow(A7c))
+for (i in seq_along(LV$share)) log_result("A7c_leverage", names(LV$share)[i], "share", unname(LV$share[i]), NA, NA)
+log_result("A7c_leverage", "effective number of countries", "1/sum(share^2)", LV$eff, NA, NA)
+```
+
+```{r a7d}
+r4 <- ROB[ROB$Row == "R4 + age-band (cohort) fixed effects", ]; r4a <- if (r4$ar_ok == 0) "unbounded" else sprintf("[%.2f, %.2f]", r4$ar_lo, r4$ar_hi)
+A7d <- tibble(` ` = c("2SLS β", "SE, clustered by cell (t(cells − 1))", "95% Wald interval, cell", "SE, clustered by country (comparison)", "95% Wald interval, country (comparison)", "First stage π", "First stage F, clustered by cell", "First stage F, clustered by country (comparison)", "AR 95%, clustered by cell (check)"),
+              `Numeracy, R0 headline` = c(f3(ROB$beta[1]), f3(ROB$se_h[1]), fci(ROB$ci_lo[1], ROB$ci_hi[1], 3), f3(ROB$se_ctry[1]), fci(ROB$ci_c_lo[1], ROB$ci_c_hi[1], 3), f3(ROB$pi[1]), f1(ROB$F_h[1]), f1(ROB$F_ctry[1]), if (ROB$ar_ok[1] == 0) "unbounded" else sprintf("[%.2f, %.2f]", ROB$ar_lo[1], ROB$ar_hi[1])),
+              `Numeracy, R4 (+ age-band FE)` = c(f3(r4$beta), f3(r4$se_h), fci(r4$ci_lo, r4$ci_hi, 3), f3(r4$se_ctry), fci(r4$ci_c_lo, r4$ci_c_hi, 3), f3(r4$pi), f1(r4$F_h), f1(r4$F_ctry), r4a))
+A7D_SHARE <- local({ d <- dd(D0, 1); r1 <- resid(feols(as.formula(sprintf("ln_births ~ %s | %s", CTL_H, FE_T)), d, weights = ~w)); r2 <- resid(feols(as.formula(sprintf("ln_births ~ %s | %s", CTL_H, FE_B)), d, weights = ~w)); 1 - sum(d$w * r2^2) / sum(d$w * r1^2) })   # v6.34: computed (was typed as 1.3% for the full resident sample)
+show(A7d, "Table A7d. Row R4 (age-band fixed effects) with cell clustering and the country comparison", notes = paste0("R4 adds age-band (birth-cohort) fixed effects common to all countries to the headline specification (Table 6). Inference as in Table 4: cell-clustered SE, F and 95% Wald interval, with the country-clustered comparison; the AR set (cell clustering) is a check. The age-band fixed effects remove only a small part of the residualized instrument variance (", pc(A7D_SHARE), " in imputation 1)."))
+log_result("A7_other_clustering", "R4 2SLS, cell (headline)", "ptr_level", r4$beta, r4$se_h, r4$N, sprintf("AR cell %s; F cell %.1f (country comparison: SE %.4f, F %.1f)", r4a, r4$F_h, r4$se_ctry, r4$F_ctry))
+```
+
+**Reading.** The numeracy 2SLS is `r f3(RES4$NUM$iv$b)` points per additional pupil per teacher. Its cell-clustered SE (headline) is `r f3(RES4$NUM$iv$se_h)`, against `r f3(RES4$NUM$iv$se_ctry)` clustered by country (comparison), so clustering by cell is `r if (RES4$NUM$iv$se_h < RES4$NUM$iv$se_ctry) "narrower" else "not narrower"` than clustering by country for numeracy; the ordering is not the same in every domain (Table A7b). The cell Wald interval is `r fci(RES4$NUM$ci[["lo"]], RES4$NUM$ci[["hi"]], 3)` and the country Wald interval `r fci(RES4$NUM$ci_c[["lo"]], RES4$NUM$ci_c[["hi"]], 3)`; the AR checks are `r fmt_ar(RES4$NUM$ar)` (cell) and `r fmt_ar(RES4$NUM$arctry)` (country); the intervals for literacy and adaptive problem solving are in Table A7b, read with the same rule. Zero is inside `r sum(sapply(RES4, function(r) r$ci[["lo"]] <= 0 && r$ci[["hi"]] >= 0))` of the three cell Wald intervals, `r sum(sapply(RES4, function(r) r$ci_c[["lo"]] <= 0 && r$ci_c[["hi"]] >= 0))` of the three country Wald intervals, `r sum(sapply(RES4, function(r) ar_contains_zero(r$ar)))` of the three cell AR sets and `r sum(sapply(RES4, function(r) ar_contains_zero(r$arctry)))` of the three country AR sets. `r names(LV$share)[1]` and `r names(LV$share)[2]` carry `r pc(LV$share[[1]])` and `r pc(LV$share[[2]])` of the identifying variation, so the effective number of countries is `r f1(LV$eff)`, which is why the Anderson–Rubin sets are shown. The two-way variance of the 2SLS coefficient is negative before repair in `r TWNEG[["NUM"]]` of `r NPV` numeracy pairs of the current sample (in 8 of 10 in the full resident sample of v6.27, the reason two-way clustering was dropped); no two-way SE is reported, and the inference is not re-chosen on this count. R4 gives `r f3(r4$beta)` (cell SE `r f3(r4$se_h)`, Wald `r fci(r4$ci_lo, r4$ci_hi, 3)`, country SE `r f3(r4$se_ctry)`, AR check `r r4a`, cell F `r f1(r4$F_h)`).
+
+
+# A8. Other robustness rows {#a8}
+
+<div class="intro">
+**What this section does.** Reports the pre-specified robustness rows that are not in Table 6 of the main file: each changes one thing relative to the headline (shown first) and is estimated exactly as in the main file (numeracy 2SLS, SE, F and 95% Wald interval clustered by country × age-band cell, PTR in levels; the AR set is a check). **Why they are here:** the main table keeps the rows that bear most directly on the reading of the result (the confounded no-trends row, population weights, observed-PTR cells), and the estimate without any single country is in Figure 3. Nothing was dropped; the relocation is recorded in the project notes (v6.4 addenda).
+</div>
+
+```{r a8}
+rob_full <- function(...) { old <- RESP; assign("RESP", RESP_FULL, envir = globalenv()); on.exit(assign("RESP", old, envir = globalenv())); rob(...) }   # v6.34: the main file's rob() builds its data from the global RESP; this runs one row on the full resident population and restores the native-born headline
+C6 <- v6_cells(fixed_lag = 8) %>% filter(headline, iso3c %in% HC$iso3c)                                    # old timing: school year b + 8, cells re-qualified under the 60% rule
+HC8 <- HC %>% filter(!is.na(z_pp)) %>% group_by(iso3c) %>% filter(n() >= V6_MIN_CELLS) %>% ungroup()          # primary-age population instrument: headline cells with a value, 3-cell rule re-applied
+stopifnot(!anyNA(HC$ln_gdp_pc))                                                                            # the income-at-school-years row keeps the headline cells
+# v6.28/v6.32: the dating sensitivities of 10 October, recomputed with the headline inference (v6.32: cell clustering, t(cells - 1); v6.28 to v6.31: country clustering, t(11)) by analysis/scripts/v6_28_dating_sensitivities.R; the knit reads the CSV and does not recompute them.
+DS <- read.csv(file.path(PROJECT_ROOT, "outputs/appendix/a8_dating_sensitivities_native.csv"), stringsAsFactors = FALSE)   # v6.34: recomputed on the native-born sample by analysis/scripts/v6_34_dating_sensitivities.R (the full-resident file a8_dating_sensitivities.csv is kept as the v6.32 record)
+stopifnot(all(DS$sample == "native"), all(DS$headline_N == nrow(D0)))
+ds_row <- function(sc, lab) { r <- DS[DS$scenario == sc & DS$domain == "NUM", ]; stopifnot(nrow(r) == 1)
+  tibble(Row = lab, Countries = r$countries, Cells = r$cells, df_res = r$df_res, N = r$N, beta = r$beta, se_h = r$se_h, se_ctry = r$se_ctry, df = r$df, ci_lo = r$ci_lo, ci_hi = r$ci_hi, dfc = r$df_ctry, ci_c_lo = r$ci_ctry_lo, ci_c_hi = r$ci_ctry_hi, ncl = r$clusters, F_ctry_cmp = r$F_ctry, ar_lo = r$ar_lo, ar_hi = r$ar_hi, ar_ok = r$ar_ok, F_ctry = r$F_ctry, F_h = r$F_h, pi = r$pi, sd = r$sd, dummies = "") }
+DS_ROWS <- bind_rows(ds_row("c2023", "France and Portugal dated 2023 (France's bands rebuilt)"), ds_row("irl", "Irish 1990 fallback lag 9.5 instead of 8.5"),
+                     ds_row("full", "Full-coverage cells only (five complete years per cell, three-cell rule)"))
+A8 <- bind_rows(ROB[1, ], DS_ROWS,
+  rob("Without Finland and Portugal", HC %>% filter(!iso3c %in% c("FIN", "PRT"))),
+  rob("Income at the school years (b+m) instead of b−1", HC, ctl = sub("ln_gdp_b1", "ln_gdp_pc", CTL_H)),
+  rob("Country × post-break dummies (CZE, ESP, IRL, LVA)", HC, ctl = paste(CTL_H, "+ d_cze + d_esp + d_irl + d_lva")),
+  rob("Instrument: primary-school-age population", HC8, inst = "z_pp"),
+  rob("Old treatment timing: PTR, education, unemployment at school year b+8", C6),
+  rob_full("Full resident sample (all birthplaces, full-resident weights; the v6.0 to v6.33 headline)", HC_FULL))                 # v6.34: replaces the former native-born row (the native-born sample is now the headline)
+A8$Row[1] <- "Headline (R0)"
+T8 <- A8 %>% transmute(Row, Countries = as.character(Countries), Cells = as.character(Cells), `Resid. cell df` = as.character(df_res), N = format(N, big.mark = ","), `2SLS β` = f3(beta), `SE (cell)` = f3(se_h), `95% Wald (cell)` = fci(ci_lo, ci_hi, 3), `t df` = as.character(df),
+  `AR 95% (cell, check)` = ifelse(ar_ok == 0, "unbounded", ifelse(is.na(ar_lo), "empty", sprintf("[%.2f, %.2f]", ar_lo, ar_hi))), `F, cell` = f1(F_h), `95% Wald (country, comparison)` = fci(ci_c_lo, ci_c_hi, 3), `F, country (comparison)` = f1(F_ctry), `π` = f3(pi), `PTR 20 → 22, SD` = f3(beta * DPTR / sd))
+show(T8, "Table A8. Other robustness rows: numeracy 2SLS and first-stage F",
+     notes = paste0("One change per row relative to the headline, on the headline cells unless the row restricts or re-dates the sample; senate weights; clustering by country × age-band cell in both stages (t df = the cells of the row minus one); the columns marked comparison give the country-clustered Wald interval (t(countries − 1)) and F. Resid. cell df = cells − (fixed-effect and trend parameters per country × countries) − 3 cell-level macro controls (a rough guide to the identifying variation left). ",
+       "Income at the school years: ln GDP per capita at the school years instead of the year before birth (it is predicted by cohort size, Table 2, which is why the headline uses b−1; this row is also in the grid of Table A1). Post-break dummies: a country × post-break dummy for the primary-duration breaks (CZE 1997, ESP 1996, IRL 1997, LVA 2007; a dummy without variation in the sample is dropped) in both stages. ",
+       "Primary-school-age population: ln of the number of births of all cohorts in primary school at the cohort's mid-primary school year (each country's entry age and duration) replaces ln births in both stages. ",
+       "Dating checks (v6.28, recomputed in v6.32 with the headline inference, cell clustering, t(cells − 1); they were first run on 10 October with the earlier two-way clustering and recomputed on 16 October with country clustering): the first re-dates France and Portugal with 2023 as the reference year, because both were surveyed entirely in 2023, and rebuilds France's recovered five-year bands from the 2023 age; their nominal cohorts become 1974–1998 (1973–1997 elsewhere), ", DS$lost_headline_respondents[1], " headline respondents leave the retained bands, and the sample is ", DS$countries[1], " countries, ", DS$cells[1], " cells and ", format(DS$N[1], big.mark = ","), " respondents. The second keeps the 2022 reference and changes the lag of the one Irish cohort (1990) for which no single entry age fits the recorded series, from 8.5 to 9.5 years after birth; one cell moves (Irish band 4: PTR ", sprintf("%.3f to %.3f pupils per teacher", DS$moved_ptr_headline[DS$scenario == "irl"][1], DS$moved_ptr_new[DS$scenario == "irl"][1]), "), the sample is unchanged. The third row keeps only the headline cells whose five birth years all have every headline variable and re-applies the three-cell country rule, which leaves ", DS$countries[DS$scenario == "full"][1], " countries, ", DS$cells[DS$scenario == "full"][1], " cells and ", format(DS$N[DS$scenario == "full"][1], big.mark = ","), " respondents (Czechia, Germany, Hungary and Lithuania drop out). The first two rows are dating sensitivities and the third a sample sensitivity; all are read through their cell-clustered Wald intervals (AR sets are checks; since v6.31 all are estimated with the PTR in levels, after reproducing the 10 October log-PTR point estimates), and the headline keeps the uniform 2022 reference, the existing Irish rule and the 60% availability rule whatever they show; the choice of 2022 was made after inspecting the comparison. The literacy and problem-solving estimates, and the country-clustered comparison of every dating row, are in outputs/appendix/a8_dating_sensitivities.csv (the v6.28 log-PTR version and the v6.31 country-clustered version of that file are in git history and in outputs/cell_clustering_update_20261017/baseline_pre_change). ",
+       "Old timing: PTR, education spending and unemployment at school year b+8 (income stays at b−1), with the cells re-qualified under the 60% rule. This row was run after the choice of cohort-specific timing and is not the reason for it (Data section of the main file). ",
+       "Full resident sample (v6.34): every resident of the 49 headline cells whatever the birthplace (", format(nrow(D_FULL), big.mark = ","), " respondents), with the full-resident weights SPFWT0 / Σ SPFWT0 over all eligible respondents of the country; this was the headline from v6.0 to v6.33 and replaces the former native-born row, now the headline. It differs from the headline in membership and in the country normalisation of the weights. All three domains are in Table A8c."), bold = 1)
+for (i in which(!A8$Row %in% DS_ROWS$Row)) log_result("A8_other_rows", A8$Row[i], "ptr_level -> NUM", A8$beta[i], A8$se_h[i], A8$N[i], sprintf("Wald [%.3f, %.3f] t(%d), cell clusters; AR [%.2f, %.2f]; F cell %.1f; cells %d; countries %d", A8$ci_lo[i], A8$ci_hi[i], A8$df[i], A8$ar_lo[i], A8$ar_hi[i], A8$F_h[i], A8$Cells[i], A8$Countries[i]))
+for (i in seq_len(nrow(DS))) log_result("A8_dating_sensitivities", paste(DS$scenario[i], DS$domain[i]), paste("ptr_level ->", DS$domain[i]), DS$beta[i], DS$se_h[i], DS$N[i], sprintf("Wald [%.4f, %.4f] t(%d), cell clusters; AR %s; F cell %.1f; pi %.6f; cells %d; countries %d; respondents lost from headline %d; AR check %s; old two-way F %.1f, SE %.1f, AR %s", DS$ci_lo[i], DS$ci_hi[i], DS$df[i], DS$AR[i], DS$F_h[i], DS$pi[i], DS$cells[i], DS$countries[i], DS$lost_headline_respondents[i], DS$ar_check_pass[i], DS$old_two_way_F[i], DS$old_two_way_se_beta[i], DS$old_two_way_AR[i]))
+```
+
+## A8c. Full resident sample: all three domains {#a8c}
+
+<div class="intro">
+**What this section does (v6.34).** Re-estimates the full resident sample, the headline of v6.0 to v6.33 (every resident of the 49 cells whatever the birthplace, full-resident weights), with the current specification in all three domains: N, countries and cells, the 2SLS coefficient, both Wald intervals, the first stage and the existing Anderson–Rubin checks (cell and country clustering), beside the native-born headline. The comparison changes the respondents and the country normalisation of the weights together, so its difference from the headline is not attributed to the exposure correction alone. The full-sample balance test of "born in the country" on ln births, which is not applicable in the native-born sample, is shown here as a full-sample diagnostic.
+</div>
+
+```{r a8c}
+RES4_FULL_AR <- lapply(names(DOMS), function(dm) c(RES4_FULL[[dm]], res_ar(D_FULL, dm, "A8c full resident"))); names(RES4_FULL_AR) <- names(DOMS)
+for (dm in names(DOMS)) stopifnot(abs(mean(RES4_FULL_AR[[dm]]$P$rf_k / RES4_FULL_AR[[dm]]$P$pi_k) - RES4_FULL[[dm]]$iv$b) < 1e-6 * max(1, abs(RES4_FULL[[dm]]$iv$b)))
+r8c <- function(lab, r, f, N, G, K) tibble(Sample = lab, Domain = DOMS[[r$dm]], N = format(N, big.mark = ","), `Countries / cells` = sprintf("%d / %d", G, K), `π` = f3(f$pi), `F (cell)` = f1(f$F_h), `F (country, comparison)` = f1(f$F_ctry), `2SLS β` = f3(r$iv$b), `SE (cell)` = f3(r$iv$se_h),
+  `95% Wald, cell` = fci(r$ci[["lo"]], r$ci[["hi"]], 3), `95% Wald, country (comparison)` = fci(r$ci_c[["lo"]], r$ci_c[["hi"]], 3), `AR 95%, cell (check)` = fmt_ar(r$ar), `AR 95%, country (check)` = fmt_ar(r$arctry), `SD` = f1(r$sd), `PTR 20 → 22, SD` = f3(r$iv$b * DPTR / r$sd))
+T8c <- bind_rows(lapply(names(DOMS), function(dm) bind_rows(r8c("Born in the country (headline)", RES4[[dm]], HEAD_FS, N0, G0, NC0), r8c("Full resident sample (comparison)", RES4_FULL_AR[[dm]], HEAD_FS_FULL, nrow(D_FULL), n_distinct(D_FULL$iso3c), n_distinct(D_FULL$cell)))))
+show(T8c, "Table A8c. Native-born headline and full resident sample: all three domains with Wald intervals and Anderson–Rubin checks", notes = paste0("Same cells, macro series, specification, imputations, plausible-value pooling and clustering in both rows; only the respondents and the weights differ. Headline: ", format(N0, big.mark = ","), " respondents born in the survey country, SPFWT0 / Σ SPFWT0 over the eligible native-born respondents of the country. Comparison: ", format(nrow(D_FULL), big.mark = ","), " residents of the same cells, SPFWT0 / Σ SPFWT0 over all eligible respondents of the country (the v6.0 to v6.33 headline; its numbers reproduce the v6.33 headline). Wald: β ± t(0.975, ", NCL0 - 1, ") × the cell-clustered SE; comparison t(", G0 - 1, ") with the country-clustered SE. AR sets: the pooled test with cell clustering (t(", NCL0 - 1, ")) and with country clustering (t(", G0 - 1, ")). SD: SD of the score in each row's own sample and weights (sample-specific)."), bold = c(1, 3, 5))
+for (dm in names(DOMS)) { r <- RES4_FULL_AR[[dm]]; log_result("A8c_full_resident", paste(dm, "2SLS, full resident sample"), "ptr_level", r$iv$b, r$iv$se_h, nrow(D_FULL), sprintf("AR cell %s; AR country %s; Wald cell [%.4f, %.4f]; Wald country [%.4f, %.4f]", fmt_ar(r$ar), fmt_ar(r$arctry), r$ci[["lo"]], r$ci[["hi"]], r$ci_c[["lo"]], r$ci_c[["hi"]])) }
+NBAL <- V619$Vfull[V619$Vfull$test == "Balance: born in the country", ]
+TB8c <- { DB <- D_FULL %>% filter(!is.na(native)); m <- feols(as.formula(sprintf("native ~ ln_births + ln_gdp_b1 + edu_spend + unemp_rate | %s", FE_T)), DB, weights = ~w, vcov = VC[[CL_HEAD]]); mc <- feols(as.formula(sprintf("native ~ ln_births + ln_gdp_b1 + edu_spend + unemp_rate | %s", FE_T)), DB, weights = ~w, vcov = VC$ctry)
+  tibble(Test = c("Born in the country on ln births (full resident sample; macro controls, country FE and trends)", "Born in the country on ln births × L (full resident sample; within-cell model of Table 7)"), `Coefficient` = c(f3(coef(m)[["ln_births"]]), f3(NBAL$b)), `SE (cell)` = c(f3(se(m)[["ln_births"]]), f3(NBAL$se)), `p (cell, t(48))` = c(f3(pvalue(m)[["ln_births"]]), f3(NBAL$p)), `p (country, comparison)` = c(f3(pvalue(mc)[["ln_births"]]), "–"), N = c(format(nobs(m), big.mark = ","), format(NBAL$N, big.mark = ","))) }
+show(TB8c, "Table A8d. Full-sample diagnostic: balance of birthplace on the instrument", notes = "Full resident sample only, with its full-resident weights; respondents with a missing birthplace are dropped from this outcome. In the native-born headline the outcome is constant, so the test is not applicable there and is not reported as evidence for identification. First row: the Table 5b panel B recipe (macro controls, country FE and trends, cell-clustered SE). Second row: the Table 7 balance recipe (cell FE, country × L FE and trend, macro controls × L; imputation 1).")
+log_result("A8c_full_resident", "full-sample balance: born in the country on ln births", "ln_births", as.numeric(TB8c$Coefficient[1]), as.numeric(TB8c$`SE (cell)`[1]), nrow(D_FULL %>% filter(!is.na(native))), sprintf("p cell %s; p country %s", TB8c$`p (cell, t(48))`[1], TB8c$`p (country, comparison)`[1]))
+```
+
+# A9. Leave-one-country-out {#a9}
+
+<div class="intro">
+**What this section does.** Re-estimates the numeracy 2SLS and the first stage with each country dropped in turn, France included (Figure A9). **Why:** to see whether one country carries the first stage or the estimate. The estimate without France is the point labelled FRA. Moved here from the main file (v6.5) to keep the main file short; content unchanged: SE, F and the 95% Wald interval are clustered by country × age-band cell, as in the headline (v6.32; the t reference uses the cells that remain after the country is dropped; PTR in levels since v6.31; the AR set is computed and logged as a check; the country-clustered F and SE of every run are logged as the comparison).
+</div>
+
+```{r a9_fig, fig.height = 5.5, fig.cap = "Figure A9. Leave-one-country-out. Left: numeracy 2SLS (points per additional pupil per teacher, with the 95% Wald interval, clustered by country × age-band cell, t(K − 1) with K the cells remaining after the named country is dropped) when the named country is dropped; the red line is the headline estimate. Right: first-stage F, clustered by cell; the dotted line is the gate, F = 10."}
+LOO <- bind_rows(lapply(sort(unique(HC$iso3c)), function(k) { r <- rob(k, HC %>% filter(iso3c != k)); r$dropped <- k; r })); LOO$dropped <- factor(LOO$dropped, levels = rev(sort(unique(HC$iso3c))))
+hd <- ROB[1, ]
+L1 <- LOO %>% transmute(dropped, panel = "2SLS effect of one more pupil per teacher on numeracy (points), 95% Wald interval", x = beta, lo = ci_lo, hi = ci_hi)
+L2 <- LOO %>% transmute(dropped, panel = "First-stage F", x = F_h)
+ggplot() + geom_vline(data = tibble(panel = c("2SLS effect of one more pupil per teacher on numeracy (points), 95% Wald interval", "First-stage F"), v = c(hd$beta, 10)), aes(xintercept = v, linetype = panel), colour = c("#c0392b", "grey30"), show.legend = FALSE) +
+  geom_errorbarh(data = L1, aes(xmin = lo, xmax = hi, y = dropped), height = .25, colour = "#2e86c1") + geom_point(data = L1, aes(x, dropped), size = 2) + geom_point(data = L2, aes(x, dropped), size = 2, colour = "#2c3e50") +
+  scale_linetype_manual(values = c(2, 3)) +
+  facet_wrap(~panel, scales = "free_x", nrow = 1) + labs(x = NULL, y = "Country dropped") + theme_minimal(base_size = 10) + theme(legend.position = "bottom", strip.text = element_text(face = "bold"))
+for (i in 1:nrow(LOO)) log_result("A9_leave_one_out", paste("without", LOO$dropped[i]), "ptr_level -> NUM", LOO$beta[i], LOO$se_h[i], LOO$N[i], sprintf("Wald [%.3f, %.3f] t(%d), cell clusters (%d cells remain); AR [%.2f, %.2f]; F cell %.1f; country comparison: SE %.4f, Wald [%.3f, %.3f] t(%d), F %.1f", LOO$ci_lo[i], LOO$ci_hi[i], LOO$df[i], LOO$Cells[i], LOO$ar_lo[i], LOO$ar_hi[i], LOO$F_h[i], LOO$se_ctry[i], LOO$ci_c_lo[i], LOO$ci_c_hi[i], LOO$dfc[i], LOO$F_ctry[i]))
+```
+
+```{r a9b_fig, fig.height = 5.5, fig.cap = "Figure A9b. Leave-one-cell-out (v6.31, PTR in levels). Numeracy 2SLS (points per additional pupil per teacher) when each of the 49 cells is dropped in turn, sorted by the estimate, with the 95% Wald interval clustered by country × age-band cell (48 cells remain, t(47)). The red line is the headline estimate and the dashed line is zero. The three cells whose omission moves the estimate most are labelled."}
+# v6.31: the 49 runs are recomputed with the PTR in levels and the Wald interval; v6.32: cell clustering with the 48 cells that remain (df = f$ncl - 1). The Anderson-Rubin set of each run is NOT recomputed (49 pooled inversions); the log-PTR AR version of v6.27 is in git history. The cell is dropped from the headline data, nothing else is re-qualified.
+LOCL <- lapply(HC %>% arrange(iso3c, band) %>% pull(cell), function(cl) { D <- D0 %>% filter(cell != cl); f <- fs_row(D); iv <- pool_fit(D, "NUM"); df <- f$ncl - 1; ci <- wald_ci(iv$b, iv$se_h, df)
+  data.frame(cell = cl, pi = f$pi, F_h = f$F_h, beta = iv$b, se_beta = iv$se_h, df = df, clusters = f$ncl, se_country_cmp = iv$se_ctry, F_country_cmp = f$F_ctry, ci_lo = ci[["lo"]], ci_hi = ci[["hi"]], zero_in_set = ci[["lo"]] <= 0 & ci[["hi"]] >= 0, N = nrow(D)) })
+LOC <- bind_rows(LOCL) %>% mutate(d_beta = beta - RES4$NUM$iv$b); stopifnot(nrow(LOC) == NC0, !anyNA(LOC$beta), all(LOC$clusters == NCL0 - 1), all(LOC$df == NCL0 - 2))
+write.csv(LOC, file.path(LOG_DIR, paste0("v6_32_E_leave_one_cell_out-", substr(RUN_ID, 1, 8), ".csv")), row.names = FALSE)
+LOC <- LOC %>% arrange(beta) %>% mutate(ord = row_number(), infl = rank(-abs(d_beta), ties.method = "first") <= 3)
+YL <- range(c(LOC$ci_lo, LOC$ci_hi, 0)) + c(-.3, .3)
+LOC_TOP <- LOC %>% filter(infl) %>% arrange(desc(abs(d_beta))); LOC_ZERO <- LOC$cell[!LOC$zero_in_set]
+for (i in seq_len(nrow(LOC))) log_result("A9b_leave_one_cell", paste("without", LOC$cell[i]), "ptr_level -> NUM", LOC$beta[i], LOC$se_beta[i], LOC$N[i], sprintf("Wald [%.4f, %.4f] t(%d), cell clusters (%d remain); change against the headline %.3f; AR not recomputed", LOC$ci_lo[i], LOC$ci_hi[i], LOC$df[i], LOC$clusters[i], LOC$d_beta[i]))
+ggplot(LOC, aes(ord, beta)) + geom_hline(yintercept = RES4$NUM$iv$b, colour = "#c0392b") + geom_hline(yintercept = 0, colour = "grey60", linetype = 2) +
+  geom_linerange(aes(ymin = ci_lo, ymax = ci_hi), colour = "#2e86c1", alpha = .5) + geom_point(aes(colour = infl), size = 1.8) + geom_text(data = LOC %>% filter(infl), aes(label = cell), vjust = -1.2, size = 3) +
+  scale_colour_manual(values = c(`FALSE` = "grey30", `TRUE` = "#c0392b"), guide = "none") + coord_cartesian(ylim = YL) + labs(x = "Cell omitted (sorted by the estimate without it)", y = "2SLS effect of one more pupil per teacher on numeracy (points), 95% Wald interval") + theme_minimal(base_size = 10)
+```
+
+The three cells whose omission moves the numeracy 2SLS most are `r paste(sprintf("%s (%s, change %s)", LOC_TOP$cell, f3(LOC_TOP$beta), sprintf("%+.3f", LOC_TOP$d_beta)), collapse = ", ")`. `r if (length(LOC_ZERO)) sprintf("The 95% Wald interval excludes zero without %s.", paste(LOC_ZERO, collapse = ", ")) else "No leave-one-cell-out Wald interval excludes zero."` The Anderson–Rubin sets of these 49 runs have **not** been recomputed (neither in levels nor with cell clustering; the log-PTR, country-clustered version is in the v6.27 appendix, git history); the intervals shown are cell-clustered Wald intervals with the 48 cells that remain (t(47)). The figure is descriptive.
+
+
+# A10. PIAAC Cycle 1 {#a10}
+
+<div class="intro">
+**What this section does.** Uses the first cycle of PIAAC (fielded 2011–12; Greece, Lithuania and Slovenia 2014–15; Hungary 2017) to ask whether the v6.0 headline holds in an independent survey at the same life stage (ages 25–49, the cohorts born about 1962–1986), with the specification unchanged (A10a). The nominal cohorts 1973–1997 under a common 2022 reference of the headline are not run in Cycle 1: they would be about 14–38 in 2011, outside the intended ages 25–49. Problem solving is left out: the Cycle 1 problem-solving-in-technology-rich-environments score is a different test from the adaptive problem solving of Cycle 2. A pooled Cycle 1 + Cycle 2 estimate follows (A10b, specification note v6.8 addendum 3). A second pre-specified part, the same cohorts at two ages, was run and removed on 2 Oct 2026 because it rests on five countries with a first stage below 10 in both cycles (addendum 2). The rules were fixed and committed before any Cycle 1 estimate (section v6.8, chronology item 22). Data build: `analysis/scripts/v6_cycle1_build.R`. **Tables A10a–A10e retain the log-PTR record**: the Cycle 1 cell files carry no PTR in levels, so these historical tables keep the v6.27 specification (ln PTR, Anderson–Rubin sets, "10% higher PTR"); its numbers are not comparable with the levels coefficients elsewhere in this file. **Since v6.32 it is also a documented exception to the cell clustering of the headline:** A10 keeps the country clustering of v6.27 to v6.31 (SE, F, Wald-type critical values and AR sets by country, t(G − 1) with G the countries of the row; in A10b a country present in both cycles is one cluster). The reasons are that the first-stage gate of this replication was fixed on the country-clustered F, that its pooled-cycles design is built around the country cluster, and that changing its inference would need new cluster definitions for the stacked cycles; its data construction is not touched. The Cycle 2 reference rows are therefore the log-PTR, country-clustered objects `HEAD_FS_LOGC` and `RES4_LOGC` (the v6.27 headline, rebuilt here), not the cell-clustered log-PTR objects `HEAD_FS_LOG` and `RES4_LOG` of A14. This exception is not an update of A10 to cell clustering and carries no inference for the new headline. **Since v6.34 A10 is also a full-resident design:** its Cycle 2 rows (C2-R1, the reference rows and the Cycle 2 half of the pooled sample) use the full resident sample of v6.0 to v6.33 with its full-resident weights, as Cycle 1 has no birthplace restriction; it is not a matched native-born replication of the new headline, and native-born Cycle 2 is never pooled with unrestricted Cycle 1.
+</div>
+
+```{r a10_setup}
+TREAT <- "ln_ptr"   # v6.31: A10 is a log-PTR record (switched back to the levels in the setup chunk of A11)
+CL_HEAD <- "ctry"   # v6.32: A10 is a documented exception: country clustering (the v6.27 to v6.31 headline); restored to "cell" in the setup chunk of A11
+D0_C2 <- D_FULL; HC_C2 <- HC_FULL   # v6.34: A10 is a full-resident design; its Cycle 2 inputs are the full resident sample (the v6.27 to v6.33 headline sample), never the native-born headline
+HEAD_FS_LOGC <- fs_row(D0_C2); RES4_LOGC <- lapply(names(DOMS), function(dm) c(res_core(D0_C2, dm), res_ar(D0_C2, dm, "A10 Cycle 2 reference, log PTR, country clustering"))); names(RES4_LOGC) <- names(DOMS)   # the Cycle 2 reference of A10: full resident, log PTR, country-clustered (v6.27 headline)
+if (!exists("C1_SUFFIX")) C1_SUFFIX <- ""; DOC_VERSION <- if (nzchar(C1_SUFFIX)) "6.27-nor" else "6.27" # current calculation, including corrected Cycle 2 in pooled rows
+C1CELLS <- read.csv(file.path(DATA_ROOT, "data", paste0("v6_c1_cells", C1_SUFFIX, ".csv"))); RESP1 <- readRDS(file.path(DATA_ROOT, "cache", paste0("v6_c1_respondents", C1_SUFFIX, ".rds")))
+S10A <- read.csv(file.path(DATA_ROOT, "data", paste0("v6_c1_sample_A10a", C1_SUFFIX, ".csv"))); ANN1 <- read.csv(file.path(DATA_ROOT, "data", paste0("v6_c1_annual_cells", C1_SUFFIX, ".csv"))); S10B <- read.csv(file.path(DATA_ROOT, "data", paste0("v6_c1_coverage_A10b", C1_SUFFIX, ".csv")))
+RESP2B <- readRDS(file.path(DATA_ROOT, "cache", paste0("v6_c1b_cycle2_respondents", C1_SUFFIX, ".rds")))
+HC1 <- C1CELLS %>% filter(in_sample)                                    # A10a cells: countries with at least 3 headline cells
+mk1 <- function(cells, resp = RESP1) { D <- resp %>% select(-cell) %>% inner_join(cells %>% select(iso3c, band, cell, tr = mid_birth_year, ln_ptr, ln_births, ln_gdp_b1, edu_spend, unemp_rate), c("iso3c", "band")); D$w <- D$w_senate; D$pared_f <- factor(D$pared_imp1); D$tr2 <- (D$tr - 1985)^2 / 100; D$ccell <- D$cell; D }
+CN1 <- c(CN, AUT = "Austria", DNK = "Denmark", NLD = "Netherlands", NOR = "Norway", SWE = "Sweden", GRC = "Greece", SVN = "Slovenia")
+cname <- function(x) ifelse(is.na(CN1[x]), x, CN1[x]); two <- function(x) sprintf("%.1f", x)
+```
+
+## A10a. Same ages, different cohorts {#a10a}
+
+<div class="intro">
+**What this section does.** Builds the Cycle 1 cells (country × 5-year age band, ages 25–49 = bands 3–7, birth years from each country's survey year), applies the v6.0 cell rule (all headline variables, at least 30 respondents, PTR for at least 60% of the band's birth years) and the sample rule (at least 3 cells per country), and runs the v6.0 headline unchanged. **Why:** same life stage, different cohorts and a different survey: the cleanest replication available. **Gate (fixed in advance as the two-way first-stage F; applied since v6.27 to the country-clustered F, the headline clustering of v6.27 to v6.31, which this exception keeps):** F of at least 10 for C1-R0. If it fails, only the first stage is reported.
+</div>
+
+```{r a10a_sample}
+bandlab <- c(`3` = "25–29", `4` = "30–34", `5` = "35–39", `6` = "40–44", `7` = "45–49"); code <- c(`fewer than 30 respondents` = "n < 30", `ln PTR missing for 40% or more of the birth years` = "PTR", `ln GDP at b-1 missing` = "GDP", `education spending missing` = "edu", `unemployment missing` = "unemp")
+cellmat <- C1CELLS %>% mutate(txt = ifelse(headline, format(n, big.mark = ","), paste0("– (", code[reason], ")"))) %>% select(iso3c, band, txt) %>% pivot_wider(names_from = band, values_from = txt, names_prefix = "b")
+SA <- S10A %>% left_join(cellmat, "iso3c") %>% arrange(desc(passes_rule), iso3c)
+T10s <- SA %>% transmute(Country = paste0(cname(iso3c), " (", iso3c, ")"), Survey = survey_year, !!!setNames(lapply(paste0("b", 3:7), function(b) rlang::sym(b)), paste0("Age ", bandlab)), Cells = cells_kept, N = format(N_kept, big.mark = ","), `3-cell rule` = ifelse(passes_rule, "pass", "out"),
+  `v6.0 (Cycle 2)` = ifelse(is.na(v60_cells), "not in v6", ifelse(v60_in, "in headline", "out by the rule")))
+show(T10s %>% mutate(across(everything(), as.character)), "Table A10a-s. Cycle 1 sample: cells kept or dropped by country and age band",
+     notes = paste0("A cell is a country × 5-year age band (ages 25–49) with all headline variables, ln PTR for at least 60% of the band's birth years and at least 30 respondents; the entry is the number of respondents, or the reason the cell is dropped: PTR = ln PTR missing for 40% or more of the band's birth years, GDP = ln GDP at b−1 missing, edu = education spending missing, unemp = unemployment missing, n < 30 = fewer than 30 respondents. Survey year = start of fieldwork (2011; 2014 for GRC, LTU, SVN; 2017 for HUN); the bands cover the birth years survey year − 49 to survey year − 25. Cells = cells kept; N = respondents in the kept cells. 3-cell rule: at least 3 cells with every headline variable. The last column is the country's status in the Cycle 2 headline (Table 1 of the main file): AUT, DNK, NOR and SWE have only 10-year bands in Cycle 2, NLD, GRC and SVN have no Cycle 2 file, so they are not in v6. Series for NLD, GRC and SVN were pulled from the same sources as the others (UN WPP, UNESCO UIS, PWT 11.0, World Bank, Eurostat); Slovenia's UIS series start in 1993."), bold = NULL)
+```
+
+`r n_distinct(HC1$iso3c)` countries pass the sample rule (`r paste(sort(unique(HC1$iso3c)), collapse = " ")`; `r nrow(HC1)` cells, `r format(sum(HC1$n), big.mark = ",")` respondents). Of the `r sum(!is.na(S10A$v60_cells) & S10A$v60_in)` countries in the Cycle 2 headline, `r sum(S10A$passes_rule & !is.na(S10A$v60_in) & S10A$v60_in)` pass in Cycle 1 (`r paste(sort(S10A$iso3c[S10A$passes_rule & !is.na(S10A$v60_in) & S10A$v60_in]), collapse = " ")`) and `r sum(!S10A$passes_rule & !is.na(S10A$v60_in) & S10A$v60_in)` fall below three cells (`r paste(sort(S10A$iso3c[!S10A$passes_rule & !is.na(S10A$v60_in) & S10A$v60_in]), collapse = " ")`). Every dropped cell is dropped for a missing series (almost always PTR, for the older cohorts), not for too few respondents. The ages 25–49 of 2011 are the cohorts that v6.1 added (born about 1962–1971 in the oldest bands), where the Cycle 2 first stage weakened (A6); the post-communist countries can contribute only cohorts whose school years fall after the start of their series, so they largely fall out. This is therefore mostly a Western European check, with `r paste(sort(setdiff(HC1$iso3c, HC$iso3c)), collapse = ", ")` added by the data (not in v6).
+
+```{r a10a_est}
+D_R0 <- mk1(HC1); COMMON <- sort(intersect(unique(HC1$iso3c), unique(HC_C2$iso3c))); D_R1 <- mk1(HC1 %>% filter(iso3c %in% COMMON)); D_C2 <- mk_data(HC_C2 %>% filter(iso3c %in% COMMON), resp = RESP_FULL)   # v6.34: full resident Cycle 2
+FS_C1 <- fs_row(D_R0); GATE1 <- FS_C1$F_h >= 10
+est10 <- function(D, tag, fe = FE_T, full = TRUE) {
+  fs <- fs_row(D, CTL_H, fe); if (!full) return(list(fs = fs, full = FALSE, D = D))
+  list(fs = fs, full = TRUE, D = D, r = lapply(setNames(c("NUM", "LIT"), c("NUM", "LIT")), function(dm) { P <- ar_parts(D, dm, CTL_H, fe)
+    list(ar = ar_set(P), iv = pool_fit(D, dm, CTL_H, fe), rf = pool_fit(D, dm, CTL_H, fe, iv = FALSE), sd = sd_pv(D, dm), G = P$G) }))
+}
+E10 <- list(`C1-R0` = est10(D_R0, "r0", full = GATE1), `C1-R1` = est10(D_R1, "r1", full = GATE1), `C2-R1` = est10(D_C2, "c2r1"), `C1-R2` = est10(D_R0, "r2", fe = FE_N, full = GATE1))
+RLAB <- c(`C1-R0` = "C1-R0 Cycle 1, all countries that pass the rule", `C1-R1` = "C1-R1 Cycle 1, countries common with the v6.0 headline", `C2-R1` = "C2-R1 Cycle 2 headline specification, same countries", `C1-R2` = "C1-R2 Cycle 1, all countries, no country trends (the confounded specification)")
+```
+
+```{r a10a_table}
+rowA <- function(k, dm) { E <- E10[[k]]; f <- E$fs; base <- tibble(Domain = DOMS[[dm]], Row = RLAB[[k]], Countries = as.character(f$G), Cells = as.character(f$cells), N = format(f$N, big.mark = ","), `π (SE)` = sprintf("%.3f (%.3f)", f$pi, f$se_h), `F, country` = paste0(f1(f$F_h), ifelse(f$F_h < 10, " (below 10)", "")))
+  if (!E$full) return(bind_cols(base, tibble(`Reduced form (SE)` = "not computed (gate)", `2SLS β (SE)` = "–", `AR 95% (country)` = "–", `10% PTR, SD` = "–")))
+  r <- E$r[[dm]]; bind_cols(base, tibble(`Reduced form (SE)` = sprintf("%.1f (%.1f)", r$rf$b, r$rf$se_h), `2SLS β (SE)` = sprintf("%.1f (%.1f)", r$iv$b, r$iv$se_h), `AR 95% (country)` = fmt_ar(r$ar), `10% PTR, SD` = f3(r$iv$b * L10 / r$sd))) }
+T10a <- bind_rows(lapply(c("NUM", "LIT"), function(dm) bind_rows(lapply(names(E10), rowA, dm = dm))))
+show(T10a, "Table A10a. PIAAC Cycle 1, same ages (25–49): first stage, reduced form and 2SLS against Cycle 2 on the same countries",
+     notes = paste0("v6.0 headline specification in every row: country FE + country linear trend (in the band's mid birth year), female, parental education (imputation i paired with plausible value i), ln GDP at b−1, education spending and unemployment at the cohort's mid-primary school year, senate weights, ten plausible values pooled by Rubin's rules. SE, F and the AR interval are clustered by country; the AR interval uses t(G−1) with G the number of countries in the row. C2-R1 is the Cycle 2 headline specification on the countries common to C1-R0 and the v6.0 headline (", paste(COMMON, collapse = ", "), "), the like-for-like comparison for C1-R1. **C1-R2 is the confounded specification (no country trends): it is shown only next to the with-trends row and is not evidence of an effect in either direction.** Gate for C1-R0: first-stage F of at least 10 (fixed as the two-way F; applied since v6.27 to the country-clustered F)", if (GATE1) "; it is passed, so the other rows are shown whatever their own F, and a row with F below 10 says so (its AR interval, valid whatever the strength of the instrument, is the inference to read)." else "; it is not passed, so only the first stage is reported for Cycle 1 (as for the v6.1 window, A6). ", " Plausible values: numeracy and literacy; Cycle 1 problem solving is a different test and is not used."), bold = 1)
+for (k in names(E10)) { f <- E10[[k]]$fs; log_result("A10a_cycle1", paste(k, "first stage"), "ln_births -> ln_ptr", f$pi, f$se_h, f$N, sprintf("F country %.1f; cells %d; countries %d", f$F_h, f$cells, f$G))
+  if (E10[[k]]$full) for (dm in c("NUM", "LIT")) { r <- E10[[k]]$r[[dm]]; log_result("A10a_cycle1", paste(k, dm, "2SLS"), "ln_ptr", r$iv$b, r$iv$se_h, f$N, sprintf("AR %s; reduced form %.2f", fmt_ar(r$ar), r$rf$b)) } }
+```
+
+```{r a10a_fal}
+fal10 <- function(D, lab, fe = FE_T) { d <- D %>% filter(!is.na(yrs)); m <- feols(as.formula(sprintf("yrs ~ ln_births + %s | %s", CTL_H, fe)), d, weights = ~w, vcov = VC[[CL_HEAD]])
+  tibble(Sample = lab, Countries = as.character(n_distinct(d$iso3c)), N = format(nrow(d), big.mark = ","), `Coef.` = f2(coef(m)["ln_births"]), `SE (country)` = f2(se(m)["ln_births"]), `p (country)` = f3(pvalue(m)["ln_births"]), est = unname(coef(m)["ln_births"]), p = unname(pvalue(m)["ln_births"])) }
+FAL10 <- if (GATE1) bind_rows(fal10(D_R0, "C1-R0: Cycle 1, all countries that pass the rule"), fal10(D_R1, "C1-R1: Cycle 1, countries common with the v6.0 headline"), fal10(D_C2, "C2-R1: Cycle 2, same countries (for comparison)"),
+  fal10(D0_C2, "Cycle 2 full resident sample, all 12 countries (the v6.27 to v6.33 headline sample; not the native-born headline)")) else NULL
+if (GATE1) { show(FAL10 %>% select(Sample:`p (country)`), "Table A10a-f. Falsification: years of schooling on ln births, Cycle 1 (ages 25–49) and Cycle 2 (country clustering: documented exception)",
+     notes = paste0("Same controls, FE (country + country trend) and senate weights as the headline; clustering by country, the v6.27 to v6.31 clustering kept in A10 (documented exception to the cell clustering of v6.32); first imputation of parental education; respondents with reported schooling. Years of schooling are not available for Germany in Cycle 1 (Germany is not in these samples in any case). A well-behaved instrument should leave years of completed schooling unaffected; a coefficient far from zero means that cohort size affects schooling, a channel other than primary class size. The last row repeats the Cycle 2 headline test (all 12 countries), using qualification-derived years, preferentially YRSQUALC2_C bottom-coded at seven."))
+  for (i in seq_len(nrow(FAL10))) log_result("A10a_cycle1", paste("falsification:", FAL10$Sample[i]), "yrs on ln_births", FAL10$est[i], NA, NA, sprintf("p country %.3f", FAL10$p[i])) } else cat("Gate not passed: no falsification test is computed for Cycle 1 (specification note v6.8).")
+```
+
+```{r a10a_text, results = "asis"}
+f0 <- E10$`C1-R0`; f1r <- E10$`C1-R1`; f2r <- E10$`C2-R1`
+cat(sprintf("**First stage and gate.** The Cycle 1 first stage on the %d countries of C1-R0 is π = %s (SE %s), F = %s; the pre-set gate (F of at least 10) is **%s**. ", f0$fs$G, f3(f0$fs$pi), f3(f0$fs$se_h), f1(f0$fs$F_h), if (GATE1) "passed" else "not passed"))
+if (!GATE1) cat("As pre-specified, nothing further is computed for Cycle 1: no reduced form, 2SLS or falsification, and nothing is changed to rescue the first stage. On the common countries the Cycle 1 first stage is π =", f3(f1r$fs$pi), "(F =", paste0(f1(f1r$fs$F_h), "),"), "against π =", f3(f2r$fs$pi), "(F =", paste0(f1(f2r$fs$F_h), ")"), "in Cycle 2.")
+if (GATE1) { rn <- f0$r$NUM; rl <- f0$r$LIT; cn <- f1r$r$NUM; c2n <- f2r$r$NUM
+  cat(sprintf("On the %d common countries it is π = %s (F = %s) in Cycle 1 against π = %s (F = %s) in Cycle 2. **Numeracy 2SLS:** C1-R0 β = %s (SE %s), AR 95%% interval %s; C1-R1 β = %s (SE %s), AR %s; the Cycle 2 headline specification on the same countries (C2-R1) gives β = %s (SE %s), AR %s. **Literacy:** C1-R0 β = %s (AR %s), C1-R1 β = %s (AR %s), C2-R1 β = %s (AR %s). ",
+    f1r$fs$G, f3(f1r$fs$pi), f1(f1r$fs$F_h), f3(f2r$fs$pi), f1(f2r$fs$F_h), f1(rn$iv$b), f1(rn$iv$se_h), fmt_ar(rn$ar), f1(cn$iv$b), f1(cn$iv$se_h), fmt_ar(cn$ar), f1(c2n$iv$b), f1(c2n$iv$se_h), fmt_ar(c2n$ar),
+    f1(rl$iv$b), fmt_ar(rl$ar), f1(f1r$r$LIT$iv$b), fmt_ar(f1r$r$LIT$ar), f1(f2r$r$LIT$iv$b), fmt_ar(f2r$r$LIT$ar)))
+  cat(sprintf("A 10%% higher PTR corresponds to %s points (%s SD) of numeracy in C1-R0 (AR interval %s points). The confounded no-trends row (C1-R2) is in the table only for the comparison with its with-trends counterpart and is not evidence of an effect. ", f1(rn$iv$b * L10), f3(rn$iv$b * L10 / rn$sd), if (rn$ar["bounded"] == 0) "unbounded" else sprintf("[%.1f, %.1f]", rn$ar["lo"] * L10, rn$ar["hi"] * L10))) }
+```
+
+## A10b. Pooled Cycle 1 and Cycle 2 {#a10b}
+
+<div class="intro">
+**What this section does.** Stacks the Cycle 2 headline cells (12 countries) with the A10a cells of Cycle 1 (9 countries), both at ages 25–49 only, and estimates the v6.0 specification on the pooled respondents (rule added in the specification note, v6.8 addendum 3, before any pooled estimate). **Why:** two surveys give more cohort variation per country, so the pooled interval is the tightest bound on a PTR effect the data allow. No Cycle 1 cohort that is still in education enters (the age rule excludes those born after about 1986). Country × cycle fixed effects and trends keep level differences between the surveys out of the slope; the controls have common coefficients. A country present in both cycles is one cluster, because the overlapping cohorts (about 1973–1986, different people at different ages) share the same macro series. Gate: pooled country-clustered F of at least 10, otherwise first stage only. The no-trends row is **the confounded specification**, shown only next to the with-trends row.
+</div>
+
+```{r a10b_pool}
+# Pooled data: iso3c = country x cycle (fixed-effect id), ctry = country (cluster). Local versions of the main-file first stage, pooling and AR set that cluster by ctry.
+Dp <- bind_rows(D0_C2 %>% mutate(cyc = 2), D_R0 %>% mutate(cyc = 1));   # v6.34: full resident Cycle 2 (never the native-born headline pooled with unrestricted Cycle 1)
+ Dp$ctry <- Dp$iso3c; Dp$iso3c <- paste(Dp$ctry, Dp$cyc); NCP <- n_distinct(Dp$ctry); TDFP <- NCP - 1
+fs_p <- function(D, ctl = CTL_H, fe = FE_T) { D$pared_f <- factor(D$pared_imp1); m <- feols(as.formula(sprintf("ln_ptr ~ ln_births + %s | %s", ctl, fe)), D, weights = ~w, vcov = ~ctry)
+  tibble(pi = unname(coef(m)["ln_births"]), se_h = unname(se(m)["ln_births"]), F_h = unname((coef(m)["ln_births"] / se(m)["ln_births"])^2), cells = n_distinct(D$cell, D$cyc), N = nrow(D), G = n_distinct(D$ctry)) }
+pool_p <- function(D, dom, ctl = CTL_H, fe = FE_T, iv = TRUE) { key <- if (iv) "fit_ln_ptr" else "ln_births"; bs <- vs <- numeric(NPV)
+  for (i in 1:NPV) { d <- dd(D, i); fm <- if (iv) sprintf("PV%s%d ~ %s | %s | ln_ptr ~ ln_births", dom, i, ctl, fe) else sprintf("PV%s%d ~ ln_births + %s | %s", dom, i, ctl, fe); m <- feols(as.formula(fm), d, weights = ~w, vcov = ~ctry); bs[i] <- coef(m)[key]; vs[i] <- se(m)[key]^2 }
+  list(b = mean(bs), se_h = sqrt(mean(vs) + (1 + 1 / NPV) * var(bs))) }
+ar_parts_p_meanpv <- function(D, dom, ctl = CTL_H, fe = FE_T) {              # v6.21: mean plausible value, imputation 1; supplies the grid and the structure that ar_parts_p() overwrites with the pooled ingredients. As ar_parts_meanpv() of the main file, with the country cluster taken from ctry
+  eng <- tw_engine(D, ctl, fe, CL_HEAD); d <- eng$D; ct <- as.character(d$ctry); nC <- n_distinct(ct)
+  eng$g$C <- match(ct, unique(ct)); eng$g$X <- match(paste(ct, d$band), unique(paste(ct, d$band))); eng$G <- nC
+  d$y0 <- rowMeans(d[, paste0("PV", dom, 1:NPV)]); R <- fe_partial(d, fe, cbind(y0 = d$y0, x = d$ln_ptr)); fy <- tw_fit(eng, R[, 1]); fx <- tw_fit(eng, R[, 2])
+  se1 <- unname(se(feols(as.formula(sprintf("y0 ~ ln_births + %s | %s", ctl, fe)), d, weights = ~w, cluster = ~ctry))["ln_births"])
+  kG <- se1^2 / (eng$A %*% crossprod(rowsum(fy$S, eng$g$C)) %*% eng$A)[1, 1]; k <- kG
+  Vf <- function(a, b) k * eng$A %*% tw_M(eng, a, b) %*% eng$A; Vyy <- Vf(fy$S, fy$S); Vxy <- Vf(fy$S, fx$S); Vxy <- Vxy + t(Vxy); Vxx <- Vf(fx$S, fx$S)
+  vb <- vapply(AR_GRID, function(b) (Vyy - b * Vxy + b^2 * Vxx)[1, 1], numeric(1))
+  list(cb = fy$cf[1] - AR_GRID * fx$cf[1], vb = vb, grid = AR_GRID, G = eng$G, cl = CL_HEAD, rf = fy$cf[1], eng = eng, k = k, Ry0 = R[, 1], D = d, ctl = ctl, fe = fe) }
+ar_parts_p <- function(D, dom, ctl = CTL_H, fe = FE_T) {                         # v6.21: AR ingredients pooled over the ten plausible-value / imputation pairs (ar_pool of the main file, country cluster = ctry)
+  P <- ar_parts_p_meanpv(D, dom, ctl, fe); Q <- ar_pool(D, dom, ctl, fe, CL_HEAD, ccol = "ctry"); stopifnot(Q$G == P$G)
+  P$cb_meanpv <- P$cb; P$vb_meanpv <- P$vb; P$cb <- Q$cb; P$vb <- Q$vb; P$rf_meanpv <- P$rf; P$rf <- Q$rf; P$rf_k <- Q$rf_k; P$pi_k <- Q$pi_k; P$pooled <- TRUE; ar_check(P, label = paste("appendix pooled", dom, nrow(D))); P }
+FSP <- fs_p(Dp); GATEP <- FSP$F_h >= 10
+est_p <- function(fe, tag, full) { fs <- fs_p(Dp, CTL_H, fe); if (!full) return(list(fs = fs, full = FALSE))
+  list(fs = fs, full = TRUE, r = lapply(setNames(c("NUM", "LIT"), c("NUM", "LIT")), function(dm) { P <- ar_parts_p(Dp, dm, CTL_H, fe)
+    list(ar = ar_set(P), iv = pool_p(Dp, dm, CTL_H, fe), rf = pool_p(Dp, dm, CTL_H, fe, iv = FALSE), sd = sd_pv(Dp, dm)) })) }
+EP <- list(trend = est_p(FE_T, "trend", GATEP), conf = est_p(FE_N, "conf", GATEP))
+```
+
+```{r a10b_cycle_test, results = "asis"}
+# v6.9 check (4 Oct 2026), not pre-specified: does the PTR slope differ between Cycle 1 and Cycle 2? Same pooled sample and specification as the pooled row; ln PTR and its interaction with a Cycle 2 dummy are instrumented by ln births and its interaction. Not run unless the pooled gate is passed.
+if (GATEP) {
+  Dq <- Dp; Dq$c2 <- as.numeric(Dq$cyc == 2); Dq$ln_ptr_c2 <- Dq$ln_ptr * Dq$c2; Dq$ln_births_c2 <- Dq$ln_births * Dq$c2
+  cyc_fit <- function(dom) { b1 <- d2 <- s2 <- v1 <- v2 <- vs <- numeric(NPV)
+    for (i in 1:NPV) { d <- dd(Dq, i); m <- feols(as.formula(sprintf("PV%s%d ~ %s | %s | ln_ptr + ln_ptr_c2 ~ ln_births + ln_births_c2", dom, i, CTL_H, FE_T)), d, weights = ~w, vcov = ~ctry + band)
+      cf <- coef(m); V <- vcov(m); k1 <- "fit_ln_ptr"; k2 <- "fit_ln_ptr_c2"
+      b1[i] <- cf[k1]; v1[i] <- V[k1, k1]; d2[i] <- cf[k2]; v2[i] <- V[k2, k2]; s2[i] <- cf[k1] + cf[k2]; vs[i] <- V[k1, k1] + V[k2, k2] + 2 * V[k1, k2] }
+    rub <- function(b, v) c(b = mean(b), se = sqrt(mean(v) + (1 + 1 / NPV) * var(b)))
+    r1 <- rub(b1, v1); rd <- rub(d2, v2); r2 <- rub(s2, vs); pd <- 2 * pt(-abs(rd["b"] / rd["se"]), TDFP)
+    data.frame(Domain = dom, `Cycle 1 slope (SE)` = sprintf("%.1f (%.1f)", r1["b"], r1["se"]), `Cycle 2 slope (SE)` = sprintf("%.1f (%.1f)", r2["b"], r2["se"]),
+               `Difference C2 - C1 (SE)` = sprintf("%.1f (%.1f)", rd["b"], rd["se"]), `p (country, t)` = sprintf("%.3f", pd), check.names = FALSE) }
+  CYC <- rbind(cyc_fit("NUM"), cyc_fit("LIT")); print(knitr::kable(CYC, format = "html", caption = "Table A10b-c. Pooled 2SLS slope of skills on ln PTR by cycle, and the test of equal slopes (v6.9 check, not pre-specified)"))
+  cat("\n\n*Same pooled sample and specification as Table A10b, with ln PTR and ln PTR x Cycle 2 instrumented by ln births and ln births x Cycle 2. The slopes are weakly identified when estimated separately; read the difference with the AR intervals of Table A10b, and treat a small p as a warning about pooling, not a large p as proof of equality.*\n")
+  for (i in seq_len(nrow(CYC))) log_result("A10b_pooled", paste("cycle test:", CYC$Domain[i]), "ln_ptr x cycle 2", NA, NA, NA, sprintf("C1 %s; C2 %s; diff %s; p %s", CYC[i, 2], CYC[i, 3], CYC[i, 4], CYC[i, 5]))
+}
+```
+
+```{r a10b_table}
+rowP <- function(E, lab, dm) { f <- E$fs; base <- tibble(Domain = DOMS[[dm]], Row = lab, `Countries (clusters)` = as.character(f$G), `Cells / N` = sprintf("%d / %s", f$cells, format(f$N, big.mark = ",")), `π (SE)` = sprintf("%.3f (%.3f)", f$pi, f$se_h), `F, country` = paste0(f1(f$F_h), ifelse(f$F_h < 10, " (below 10)", "")))
+  if (!E$full) return(bind_cols(base, tibble(`Reduced form (SE)` = "not computed (gate)", `2SLS β (SE)` = "–", `AR 95% (country)` = "–", `10% PTR, SD` = "–")))
+  r <- E$r[[dm]]; bind_cols(base, tibble(`Reduced form (SE)` = sprintf("%.1f (%.1f)", r$rf$b, r$rf$se_h), `2SLS β (SE)` = sprintf("%.1f (%.1f)", r$iv$b, r$iv$se_h), `AR 95% (country)` = fmt_ar(r$ar), `10% PTR, SD` = f3(r$iv$b * L10 / r$sd))) }
+refrow <- function(dm, lab, fs, r) tibble(Domain = DOMS[[dm]], Row = lab, `Countries (clusters)` = as.character(fs$G), `Cells / N` = sprintf("%d / %s", fs$cells, format(fs$N, big.mark = ",")), `π (SE)` = sprintf("%.3f (%.3f)", fs$pi, fs$se_h), `F, country` = f1(fs$F_h),
+  `Reduced form (SE)` = sprintf("%.1f (%.1f)", r$rf$b, r$rf$se_h), `2SLS β (SE)` = sprintf("%.1f (%.1f)", r$iv$b, r$iv$se_h), `AR 95% (country)` = fmt_ar(r$ar), `10% PTR, SD` = f3(r$iv$b * L10 / r$sd))
+T10p <- bind_rows(lapply(c("NUM", "LIT"), function(dm) bind_rows(rowP(EP$trend, "Pooled Cycle 1 + Cycle 2 (headline specification)", dm), rowP(EP$conf, "Pooled, no country trends (the confounded specification)", dm),
+  if (GATE1) refrow(dm, "Reference: Cycle 2 full resident sample (v6.27 log-PTR headline sample)", HEAD_FS_LOGC, if (dm == "NUM") RES4_LOGC$NUM else RES4_LOGC$LIT) else NULL, if (GATE1) refrow(dm, "Reference: Cycle 1 alone (C1-R0)", E10$`C1-R0`$fs, E10$`C1-R0`$r[[dm]]) else NULL)))
+show(T10p, "Table A10b. Pooled Cycle 1 + Cycle 2, ages 25–49: first stage, reduced form and 2SLS",
+     notes = paste0("Stacked respondents of the Cycle 2 headline cells and the Cycle 1 cells of A10a (", NCP, " countries; FIN, FRA, GBR, IRL and ITA are in both). Country × cycle fixed effects and country × cycle linear trend (in the band's mid birth year); female, parental education (imputation i with plausible value i), ln GDP at b−1, education spending and unemployment with common coefficients; senate weights within each cycle; ten plausible values pooled by Rubin's rules. SE, F and the AR interval are clustered by country (a country in both cycles is one cluster); t(", TDFP, ") critical value (", NCP, " countries). **The no-trends row is the confounded specification: shown only next to the with-trends row, not evidence of an effect in either direction.** Gate: pooled country-clustered F of at least 10", if (GATEP) "; it is passed." else "; it is not passed, so only the first stage is reported. ", " The reference rows repeat the Cycle 2 headline (Table 4) and Cycle 1 alone (Table A10a). Rule fixed in the specification note, v6.8 addendum 3."), bold = NULL)
+for (k in names(EP)) { f <- EP[[k]]$fs; log_result("A10b_pooled", paste(k, "first stage"), "ln_births -> ln_ptr", f$pi, f$se_h, f$N, sprintf("F country %.1f; cells %d; countries %d", f$F_h, f$cells, f$G))
+  if (EP[[k]]$full) for (dm in c("NUM", "LIT")) { r <- EP[[k]]$r[[dm]]; log_result("A10b_pooled", paste(k, dm, "2SLS"), "ln_ptr", r$iv$b, r$iv$se_h, f$N, sprintf("AR %s; country clusters %d; reduced form %.2f", fmt_ar(r$ar), f$G, r$rf$b)) } }
+```
+
+::: {.flag}
+**Reading of A10 (every number below is computed in the chunks above; the rules for reading them were fixed beforehand in the specification note, v6.8).**
+
+```{r a10_box, results = "asis"}
+zero_in <- function(a) ar_contains_zero(a)
+cat(sprintf("**A10a (same ages, different cohorts).** First-stage gate (country-clustered F of at least 10): **%s** (π = %s, F = %s, %d countries, %d cells, %s respondents; Cycle 2 headline π = %s, F = %s). ", if (GATE1) "passed" else "not passed", f3(FS_C1$pi), f1(FS_C1$F_h), FS_C1$G, FS_C1$cells, format(FS_C1$N, big.mark = ","), f3(HEAD_FS_LOGC$pi), f1(HEAD_FS_LOGC$F_h)))
+if (!GATE1) cat("As pre-specified, only the first stage is reported for Cycle 1; no reduced form, 2SLS or falsification was computed, and nothing was changed to rescue it. The v6 pattern therefore cannot be checked in Cycle 1.")
+if (GATE1) { rn <- E10$`C1-R0`$r$NUM; rn1 <- E10$`C1-R1`$r$NUM; rc2 <- E10$`C2-R1`$r$NUM; z1 <- zero_in(rn$ar); f_fail <- FAL10$p[1] < 0.05
+  cat(sprintf("Numeracy 2SLS: C1-R0 %s (AR %s); C1-R1 %s (AR %s); the Cycle 2 specification on the same countries (C2-R1) %s (AR %s). The C1-R0 interval %s zero. Literacy 2SLS: C1-R0 %s (AR %s). Falsification, years of schooling on ln births: %s (p = %s) in C1-R0 and %s (p = %s) in C1-R1, against %s (p = %s) in Cycle 2 on the same countries. ",
+    f1(rn$iv$b), fmt_ar(rn$ar), f1(rn1$iv$b), fmt_ar(rn1$ar), f1(rc2$iv$b), fmt_ar(rc2$ar), if (z1) "contains" else "excludes", f1(E10$`C1-R0`$r$LIT$iv$b), fmt_ar(E10$`C1-R0`$r$LIT$ar), FAL10$`Coef.`[1], FAL10$`p (country)`[1], FAL10$`Coef.`[2], FAL10$`p (country)`[2], FAL10$`Coef.`[3], FAL10$`p (country)`[3]))
+  cat(sprintf("On the %d countries common with the v6.0 headline the first stage is weaker: country-clustered F = %s in Cycle 1 (C1-R1) and %s in Cycle 2 (C2-R1)%s. ", E10$`C1-R1`$fs$G, f1(E10$`C1-R1`$fs$F_h), f1(E10$`C2-R1`$fs$F_h), if (E10$`C1-R1`$fs$F_h < 10 || E10$`C2-R1`$fs$F_h < 10) ", so for at least one of the two the like-for-like comparison rests on a first stage below the gate level and the AR interval is the inference to read" else ""))
+  cat(sprintf("Against the three parts of the v6 pattern: a first stage that passes the gate (%s); a numeracy 2SLS whose interval contains zero (%s); a falsification test that fails (%s). So Cycle 1 reproduces %d of the 3 parts. Whatever the count, it is a check on a different survey and different cohorts, with %d countries, and does not by itself settle the exclusion question.", if (GATE1) "yes" else "no", if (z1) "yes" else "no", if (f_fail) "yes" else "no", sum(c(GATE1, z1, f_fail)), FS_C1$G)) }
+zp <- function(a) ar_contains_zero(a)
+cat(sprintf("\n\n**A10b (pooled Cycle 1 + Cycle 2, ages 25–49).** %d countries, %d cells, %s respondents; first stage π = %s, country-clustered F = %s (gate of 10: **%s**). ", EP$trend$fs$G, EP$trend$fs$cells, format(EP$trend$fs$N, big.mark = ","), f3(EP$trend$fs$pi), f1(EP$trend$fs$F_h), if (GATEP) "passed" else "not passed"))
+if (GATEP) { rp <- EP$trend$r$NUM; rpl <- EP$trend$r$LIT; cat(sprintf("Numeracy 2SLS %s (SE %s), AR 95%% interval %s; literacy %s (AR %s). A 10%% higher PTR corresponds to %s points (%s SD), AR interval %s points. The numeracy interval %s zero; for comparison the Cycle 2 headline interval is %s and Cycle 1 alone %s. The no-trends row (the confounded specification) is in the table only for comparison and is not evidence of an effect. ", f1(rp$iv$b), f1(rp$iv$se_h), fmt_ar(rp$ar), f1(rpl$iv$b), fmt_ar(rpl$ar), f1(rp$iv$b * L10), f3(rp$iv$b * L10 / rp$sd), if (rp$ar["bounded"] == 0) "unbounded" else sprintf("[%.1f, %.1f]", rp$ar["lo"] * L10, rp$ar["hi"] * L10), if (zp(rp$ar)) "contains" else "excludes", fmt_ar(RES4_LOGC$NUM$ar), fmt_ar(E10$`C1-R0`$r$NUM$ar))) } else cat("As pre-specified, only the first stage is reported for the pooled sample.")
+```
+:::
+
+## A10c. Pooled cycles with the PTR in levels {#a10c}
+
+The pooled result in Chapter 5 uses the PTR in levels, extending the log-PTR record in Tables A10a–A10e of the assembled appendix. Table A10f retains the existing full-resident pooled sample, weights, controls, country × cycle effects and trends, and country clustering. Cycle 1 PTRs are rebuilt as arithmetic means of annual mid-primary PTRs over the same valid cohort years. The rebuild reproduces the saved log PTR and other cell inputs, and the estimation reproduces the earlier pooled log-PTR result before fitting the levels model. The method is described in Section 4.6 and the numeracy result in Section 5.4.2.
+
+```{r a10c_levels, echo=FALSE}
+A10_LEVELS <- read.csv(file.path(PROJECT_ROOT, "outputs/pooled_levels/pooled_levels_results.csv"))
+stopifnot(identical(A10_LEVELS$domain, c("NUM", "LIT")), all(A10_LEVELS$respondents == 46476),
+          all(A10_LEVELS$countries == 16), all(A10_LEVELS$country_cycle_cells == 90), all(A10_LEVELS$df == 15))
+T10levels <- A10_LEVELS %>% transmute(Outcome = c("Numeracy", "Literacy"),
+  `2SLS [country SE]` = sprintf("%.3f [%.3f]", coefficient, se_country),
+  `95% Wald interval` = sprintf("[%.3f, %.3f]", wald_lo, wald_hi),
+  `95% AR set` = sprintf("[%.3f, %.3f]", ar_lo, ar_hi))
+show(T10levels, "Table A10f. Pooled PIAAC cycles with the PTR in levels",
+     notes = paste0("Full resident samples aged 25–49; 46,476 respondents, sixteen countries and 90 country × cycle × age-band cells. Coefficients are score points per additional pupil per teacher, with log births as the instrument. Country × cycle fixed effects and linear cohort trends; female, parental education, log GDP per capita before birth, education spending and unemployment, with common coefficients. Fixed survey weights normalized within country and cycle over eligible residents before restrictions. Ten plausible-value/imputation pairs combined by Rubin's rules. Country clustering, a country in both cycles treated as one cluster; Wald intervals and AR tests use t(15). First stage: ", sprintf("%.3f [%.3f], F %.1f", A10_LEVELS$first_stage[1], A10_LEVELS$first_stage_se[1], A10_LEVELS$first_stage_F[1]), ". Adaptive problem solving is omitted because the assessments differ. New estimation and validation: outputs/pooled_levels; exact AR roots and direct null regressions verify the intervals."))
+```
+
+# A11. Heterogeneity by parental education: checks {#a11}
+
+<div class="intro">
+**What this section does.** Reports the checks of the within-cell comparison by parental education that are not in Table 7 of the main file: the robustness of the difference (leave-one-country-out, without the group-specific country trend, and since v6.34 the full resident sample as the comparison), the gradient across three parental-education groups, the country-clustered comparison, and the balance tests by group. **Why they are here:** the main text keeps the difference, the group levels and the falsification and placebo coefficients. The rules for the original within-cell checks were fixed and committed before those checks were run (the project notes, sections v6.18 and v6.19). The section is exploratory, like Section "Heterogeneity by parental education" of the main file. The treatment is the pupil–teacher ratio in levels (pupils per teacher, since v6.31); the main inference is the 95% Wald interval and the AR set is a check.
+</div>
+
+```{r a11_setup}
+TREAT <- "ptr_level"; CL_HEAD <- "cell"   # back to the levels and to the cell clustering after the log-PTR, country-clustered record of A10
+b11 <- V619$B[V619$B$domain == "NUM", ]; loo11 <- V619$R$loo
+ex0 <- function(lo, hi) is.finite(lo) && (lo > 0 || hi < 0)                     # the interval excludes zero (applied to the Wald interval and to the AR set)
+```
+
+```{r a11a}
+T11a <- rbind(data.frame(Run = "Headline within-cell difference (Table 7)", `First stage π` = f3(b11$pi), `F, cell` = f1(b11$F), Difference = f3(b11$diff), `SE (cell)` = f3(b11$se), `95% Wald (cell, t(cells − 1))` = fci(b11$ci_lo, b11$ci_hi, 3), `AR 95% set (check, cell)` = b11$AR, check.names = FALSE), v619_tableAw(V619))
+show(T11a, "Table A11a. Robustness of the within-cell difference: numeracy", notes = "Numeracy. Each row is the within-cell model of Table 7 (PTR × L instrumented by ln births × L, fixed effects cell, country × L and country × L trend, ten plausible values by Rubin's rules, senate weights, SE, Wald interval and AR set clustered by country × age-band cell, t(K − 1) with K the cells of the run: 49, or the cells that remain after a country is dropped) with one change; coefficients are in points per additional pupil per teacher. Leave-one-country-out: the country is dropped from the sample and the weights are kept. Without the L-specific country trend: fixed effects cell and country × L only, so the gap is no longer net of a separate linear trend for each group. Full resident sample (v6.34 comparison): every resident of the 49 cells whatever the birthplace, with the full-resident weights (the v6.0 to v6.33 headline sample); it starts from the full data, not from the native-born headline. The difference is the effect of one more pupil per teacher for respondents with parents below upper secondary minus the effect for the others. F is the first-stage F, clustered by cell, of PTR × L on ln births × L (imputation 1).", bold = 1)
+for (i in 1:nrow(loo11)) log_result("A11_pared", paste("Numeracy difference without", loo11$dropped[i]), "ptr_level x L", loo11$diff[i], loo11$se[i], loo11$N[i], sprintf("F %.1f; AR %s", loo11$F[i], loo11$AR[i]))
+for (d in list(V619$R$notrend, V619$R$full)) log_result("A11_pared", paste("Numeracy difference,", d$row), "ptr_level x L", d$diff, d$se, d$N, sprintf("F %.1f; AR %s", d$F, d$AR))
+```
+
+```{r a11b}
+G11 <- V619$G; T11b <- data.frame(Domain = unname(DOMS[G11$domain]), Group = G11$term, `PTR × group (relative to tertiary)` = f3(G11$b), SE = paste0("[", f3(G11$se), "]"), `95% Wald (cell)` = fci(G11$b - qt(.975, NCL0 - 1) * G11$se, G11$b + qt(.975, NCL0 - 1) * G11$se, 3), `p, Wald t(cells − 1)` = f3(G11$p_t), `First stage, joint F` = f1(G11$F), check.names = FALSE)
+show(T11b, "Table A11b. Gradient across three parental-education groups", notes = "Descriptive. Groups from the highest education of either parent in imputation k: below upper secondary, upper secondary, tertiary (reference). Two endogenous regressors, PTR × below and PTR × upper secondary, instrumented by ln births × below and ln births × upper secondary. Fixed effects cell, country × group and country × group trend. Controls: female and each of the two group indicators times ln GDP per capita at b−1, education spending and unemployment. Ten plausible values by Rubin's rules, senate weights, SE in brackets clustered by country × age-band cell. 2SLS coefficients carry no stars. A coefficient (points per additional pupil per teacher) is the effect for the group minus the effect for tertiary; the 95% Wald interval uses t(48). With two endogenous regressors no Anderson–Rubin set is computed. First stage, joint F: Wald F of the two instruments in the first stage of that regressor, clustered by cell. The rule fixed in advance describes the result as consistent with a gradient only if the below-upper-secondary coefficient is more negative than the upper-secondary one and both point the same way.")
+for (i in 1:nrow(G11)) log_result("A11_pared", paste(DOMS[[G11$domain[i]]], "gradient,", G11$term[i], "minus tertiary"), "ptr_level x group", G11$b[i], G11$se[i], G11$N[i], sprintf("p %.3f (Wald t(%d), cell clusters); joint first-stage F %.1f", G11$p_t[i], NCL0 - 1, G11$F[i]))
+```
+
+```{r a11c}
+I11 <- V619$I2; B11 <- V619$B; T11c <- data.frame(Domain = unname(DOMS[I11$domain]), `Difference` = f3(I11$diff), `SE, country (comparison)` = paste0("[", f3(I11$se), "]"), `p, Wald t(11)` = f3(I11$p_t), `95% Wald, country (comparison)` = fci(I11$ci_lo, I11$ci_hi, 3), `AR set, country (check)` = I11$AR, `SE, cell (Table 7)` = paste0("[", f3(B11$se), "]"), `95% Wald, cell (Table 7)` = fci(B11$ci_lo, B11$ci_hi, 3), `AR set, cell (Table 7)` = B11$AR, check.names = FALSE)
+show(T11c, "Table A11c. The within-cell difference: country-clustered comparison beside the cell-clustered Table 7", notes = "Same estimate as Table 7 in both versions. Country clustering (the comparison): 12 clusters, t(11) critical value for the p-value, the Wald interval and the Anderson–Rubin set (check). Cell clustering (Table 7, the headline since v6.32): 49 clusters, t(48). Table 7 was clustered by country from v6.27 to v6.31, so the country columns of this table are the Table 7 numbers of v6.31. The model contains cell fixed effects.")
+for (i in 1:nrow(I11)) log_result("A11_pared", paste(DOMS[[I11$domain[i]]], "difference, country-clustered comparison"), "ptr_level x L", I11$diff[i], I11$se[i], I11$N[i], sprintf("t(11) p %.3f; AR %s", I11$p_t[i], I11$AR[i]))
+```
+
+```{r a11d}
+V11 <- bind_rows(V619$V[V619$V$test == "Balance: female", ], V619$Vfull[V619$Vfull$test == "Balance: born in the country", ]); stopifnot(nrow(V11) == 2)   # v6.34: born in the country is constant in the native-born headline; its row is the full-sample diagnostic
+T11d <- data.frame(Outcome = c("Female (native-born headline)", "Born in the country (full resident sample; not applicable in the native-born headline)"), `Coefficient on ln births × L` = paste0(f3(V11$b), v619_stars(V11$b, V11$se, NCL0 - 1)), SE = paste0("[", f3(V11$se), "]"), `p, t(cells − 1)` = f3(V11$p), N = format(V11$N, big.mark = ","), check.names = FALSE)
+show(T11d, "Table A11d. Balance by parental-education group", notes = "Each predetermined trait on ln births × L with fixed effects cell, country × L and country × L trend and the macro controls times L only (ln GDP per capita at b−1, education spending, unemployment), because the individual controls are the outcomes. Imputation 1 of parental education defines L. Senate weights, SE in brackets clustered by country × age-band cell, stars from t(48): * p<0.1, ** p<0.05, *** p<0.01. Born in the country is joined from A2_Q03A, respondents with a missing answer are dropped from that outcome only; since v6.34 it is estimated on the full resident sample with its full-resident weights (a full-sample diagnostic), because it is constant in the native-born headline. A p-value below 0.10 would be reported beside the estimate in the main file.")
+for (i in 1:nrow(V11)) log_result("A11_pared", c("Balance: female (native-born headline)", "Balance: born in the country (full resident sample diagnostic)")[i], "x L", V11$b[i], V11$se[i], V11$N[i], sprintf("p %.3f (t(%d), cell clusters)", V11$p[i], NCL0 - 1))
+```
+
+**Reading of A11 (every number is computed in the chunks above, rules fixed in the specification note, v6.19; Wald intervals main, AR sets checks since v6.31).** *Robustness (A11a).* Leaving out one country at a time, the numeracy difference (points per additional pupil per teacher) ranges from `r f3(min(loo11$diff))` (without `r loo11$dropped[which.min(loo11$diff)]`) to `r f3(max(loo11$diff))` (without `r loo11$dropped[which.max(loo11$diff)]`) and is `r if (all(loo11$diff < 0)) "negative in every run" else "not negative in every run"`. `r if (any(loo11$F < 10)) sprintf("The first-stage F is below 10 in the run without %s (F %s), where the Wald interval is not reliable and the AR set is %s. ", paste(loo11$dropped[loo11$F < 10], collapse = ", "), paste(f1(loo11$F[loo11$F < 10]), collapse = ", "), paste(loo11$AR[loo11$F < 10], collapse = ", ")) else "The first-stage F is above 10 in every run. "` `r if (any(mapply(ex0, loo11$ci_lo, loo11$ci_hi))) sprintf("The Wald interval excludes zero in the run without %s (%s). As the rule says, a single run does not change the verdict on the main difference. ", paste(loo11$dropped[mapply(ex0, loo11$ci_lo, loo11$ci_hi)], collapse = ", "), paste(sprintf("[%.3f, %.3f]", loo11$ci_lo[mapply(ex0, loo11$ci_lo, loo11$ci_hi)], loo11$ci_hi[mapply(ex0, loo11$ci_lo, loo11$ci_hi)]), collapse = ", ")) else "No leave-one-out Wald interval excludes zero. "``r if (any(mapply(ex0, loo11$ar_lo, loo11$ar_hi))) sprintf("The AR set (check) excludes zero in the run without %s. ", paste(loo11$dropped[mapply(ex0, loo11$ar_lo, loo11$ar_hi)], collapse = ", ")) else "No leave-one-out AR set excludes zero. "`Without the group-specific country trend the difference is `r f3(V619$R$notrend$diff)` (Wald `r fci(V619$R$notrend$ci_lo, V619$R$notrend$ci_hi, 3)`, AR check `r V619$R$notrend$AR`), which is `r sprintf("%.0f%%", 100 * V619$R$notrend$diff / b11$diff)` of the main difference, so the gap in effects `r if (abs(V619$R$notrend$diff / b11$diff) < 0.75) "depends on" else "does not depend much on"` a separate linear trend for each group. The full resident sample (the comparison) gives `r f3(V619$R$full$diff)` (Wald `r fci(V619$R$full$ci_lo, V619$R$full$ci_hi, 3)`, AR check `r V619$R$full$AR`).
+
+*Gradient (A11b).* For numeracy the coefficient on PTR × below upper secondary is `r f3(G11$b[1])` and the coefficient on PTR × upper secondary is `r f3(G11$b[2])`, both relative to tertiary and both imprecise (p = `r f3(G11$p_t[1])` and `r f3(G11$p_t[2])`). By the rule fixed in advance this `r if (G11$b[1] < G11$b[2] && sign(G11$b[1]) == sign(G11$b[2])) "is consistent with a gradient" else "does not show a gradient"`. No significance claim is made.
+
+*Clustering and balance (A11c, A11d).* With the country-clustered comparison (the Table 7 clustering of v6.27 to v6.31) the numeracy difference has an SE of `r f3(I11$se[1])`, a Wald interval of `r fci(I11$ci_lo[1], I11$ci_hi[1], 3)`, which `r if (ex0(I11$ci_lo[1], I11$ci_hi[1])) "excludes" else "contains"` zero, and an AR set (check) of `r I11$AR[1]`, which `r if (ex0(I11$ar_lo[1], I11$ar_hi[1])) "excludes" else "contains"` zero. The balance tests for female (native-born headline) and for born in the country (full-sample diagnostic) have p-values of `r f3(V11$p[1])` and `r f3(V11$p[2])`, and the tests do not detect imbalance by group `r if (any(V11$p < 0.10)) "(except where a p-value is below 0.10, which is reported beside the estimate)" else ""`.
+
+
+## Separate regressions for three parental-education groups
+
+Table A11j reports a separate PTR coefficient for each of the three parental-education groups, added on 27 October 2026 at the author's request. These are additional exploratory regressions estimated after the earlier heterogeneity results were observed. They extend the original separate lower-parental-education-versus-others regressions to three groups. They have country fixed effects and linear trends; the within-cell interaction contrasts remain in Table A11b. Chapter 5 reports the separate regressions first in Table 5.6 panel A and the two-group interaction afterward in panel B.
+
+```{r a11j_separate_groups, echo=FALSE}
+P3_RES <- read.csv(file.path(PROJECT_ROOT, "outputs/parental_education_groups/three_group_regressions.csv"))
+stopifnot(nrow(P3_RES) == 9, all(P3_RES$cells == 49), all(P3_RES$countries == 12),
+          all(P3_RES$df == 48), all(table(P3_RES$group) == 3))
+P3_FIRST <- P3_RES[P3_RES$domain == "NUM", ]
+P3_DISPLAY <- P3_RES %>% transmute(`Parental education` = parental_education,
+  Outcome = unname(c(NUM = "Numeracy", LIT = "Literacy", APS = "Adaptive problem solving")[domain]),
+  `PTR coefficient [cell SE]` = sprintf("%.3f [%.3f]", coefficient, se_cell),
+  `95% Wald interval` = sprintf("[%.3f, %.3f]", wald_lo, wald_hi), `95% AR set` = ar_set)
+show(P3_DISPLAY, "Table A11j. Separate PTR regressions by parental education",
+     notes = paste0("Each group has its own 2SLS regression: score on PTR in levels instrumented by log births, with female, log GDP before birth, education spending and unemployment at mid-primary, country fixed effects and country linear trends. No cell fixed effects; parental-education dummies are constant within group and omitted. Coefficients are score points per additional pupil per teacher. Group membership follows parental-education imputation k paired with plausible value k; ten estimates are combined by Rubin's rules. Fixed eligible-native-born country weight denominators are retained without group renormalization. Counts and first stages use imputation 1: N ", paste(format(P3_FIRST$respondents_imp1, big.mark = ",", trim = TRUE), collapse = ", "), "; F ", paste(sprintf("%.1f", P3_FIRST$first_stage_F), collapse = ", "), ", in group order. All groups retain twelve countries and 49 age-band cells in all ten imputations. Cell clustering, Wald and AR tests with t(48). All intervals contain zero. Estimation and AR validation: analysis/scripts/parental_education_groups.R and outputs/parental_education_groups."))
+```
+
+# A12. Descriptive statistics in full {#a12}
+
+<div class="intro">
+**What this section does.** Gives the full version of Table 3.2 of Chapter 3: score means and standard deviations, all parental-education categories and missing shares (Table A12a), and the levels of births, the PTR and the three controls over each country's cells (Table A12b). **Why:** the chapter table keeps only the columns the text uses.
+</div>
+
+```{r a12}
+D12a <- read.csv(file.path(PROJECT_ROOT, "outputs/ch3_data_native", "table_3_5a_respondents_native.csv"), check.names = FALSE, stringsAsFactors = FALSE)   # v6.34: native-born headline sample (the full-resident version stays in outputs/ch3_data)
+stopifnot(sum(as.numeric(D12a$N[seq_len(nrow(D12a) - 1)])) == nrow(D0))   # country rows sum to the headline N (the last row is the pooled row)
+D12b <- read.csv(file.path(PROJECT_ROOT, "outputs/ch3_data", "table_3_5b_cohort_series.csv"), check.names = FALSE, stringsAsFactors = FALSE)
+o1 <- function(x) sprintf("%.1f", as.numeric(x))
+show(D12a %>% transmute(Country, N = format(as.numeric(N), big.mark = ","), Cells = as.character(Cells), `Birth years` = `Nominal birth years`,
+                        `Numeracy mean (SD)` = paste0(o1(`Numeracy mean`), " (", o1(`Numeracy SD`), ")"), `Literacy mean (SD)` = paste0(o1(`Literacy mean`), " (", o1(`Literacy SD`), ")"), `Problem solving mean (SD)` = paste0(o1(`APS mean`), " (", o1(`APS SD`), ")"),
+                        `Female %` = o1(`Female %`), `Parent below upper sec. %` = o1(`Parent below upper sec %`), `Parent upper sec. %` = o1(`Parent upper sec %`), `Parent tertiary %` = o1(`Parent tertiary %`), `Parent missing %` = o1(`Parent missing %`)),
+     "Table A12a. Respondents by country: scores and composition",
+     notes = "Respondents and cells are unweighted counts. Scores (0–500) and percentages use SPFWT0 within country; each score mean and SD is computed for each of the ten plausible values and averaged. Parental-education categories are shares of respondents with observed parental education (before imputation); the missing share and the birthplace shares use all respondents. The pooled row weights retained countries equally within the final sample; the estimation weights are normalized over each country's eligible native-born respondents (v6.34). Native-born headline sample (v6.34): the two birthplace columns of the full-resident version (outputs/ch3_data/table_3_5a_respondents.csv) are omitted because they are zero by construction. Source: PIAAC Cycle 2 public-use files; outputs/ch3_data_native/table_3_5a_respondents_native.csv.")
+mmr <- function(m, lo, hi) paste0(o1(m), " (", o1(lo), "–", o1(hi), ")")
+show(D12b %>% transmute(Country, Cells = as.character(Cells), `Births, thousands` = mmr(births_thousands_mean, births_thousands_min, births_thousands_max), `PTR` = mmr(ptr_mean, ptr_min, ptr_max),
+                        `Education spending, % GDP` = mmr(education_spending_pct_mean, education_spending_pct_min, education_spending_pct_max), `Unemployment, %` = mmr(unemployment_pct_mean, unemployment_pct_min, unemployment_pct_max),
+                        `GDP per capita, thousand 2021 USD` = mmr(gdp_pc_thousands_mean, gdp_pc_thousands_min, gdp_pc_thousands_max)),
+     "Table A12b. Cohort series by country: mean over cells (minimum–maximum)",
+     notes = "Each retained five-year cell counts once; no respondent weights. Births are arithmetic annual counts (UN WPP 2024; United Kingdom births for England). GDP per capita is the geometric mean within cells (exponentiated mean annual logs). The PTR column is in pupils per teacher and is the arithmetic mean of the annual mid-primary PTR over the cohorts of the cell, as in the main estimation. Appendix A14 instead uses the mean annual log PTR as its treatment. GDP per capita (PWT 11.0, Maddison-extended) is dated at the year before birth; the PTR, education spending and unemployment at mid-primary. The pooled row averages country means equally; its range spans all 49 cells. Source: outputs/ch3_data/table_3_5b_cohort_series.csv.")
+```
+
+# A13. Anderson–Rubin confidence sets for the PTR in levels (inference robustness check) {#a13}
+
+<div class="intro">
+**What this section does.** Recomputes, for the headline specification with the PTR in levels (pupils per teacher), the Anderson–Rubin (AR) confidence sets that were the main inference up to v6.29, and compares them with the 95% Wald intervals that are the main inference since v6.30. **Since v6.32 the headline clustering is by country × age-band cell and the headline AR sets are recomputed with cell clustering (49 clusters, t(48)); the country-clustered AR sets (12 clusters, t(11)) are kept as a labelled comparison.** **Why:** with few independent countries, Italy and Ireland carrying most of the identifying variation (A7) and a first-stage F of `r f1(HEAD_FS_LV$F_h)` (cell) and `r f1(HEAD_FS_LV$F_ctry)` (country), the Wald interval relies on an approximate normal-type reference and can be too narrow; the AR set is valid whatever the strength of the instrument. **How the sets are built.** For every plausible-value / imputation pair k the outcome minus b × PTR is regressed on ln births and the controls; the coefficient on ln births, c<sub>k</sub>(b), and its variance U<sub>k</sub>(b) under the clustering in use (fixest's documented one-way correction for that clustering) are pooled by Rubin's rules, c(b) = mean c<sub>k</sub>, V(b) = mean U<sub>k</sub> + (1 + 1/10) var c<sub>k</sub>; b is accepted if |c(b)| ≤ t(0.975, K − 1) √V(b), K the number of clusters (49 cells, K − 1 = 48, headline; 12 countries, 11, comparison). This is the documented test of v6.21 to v6.27, unchanged except for the clustering; only the search grid is refined because the coefficient is now about 100 times smaller (0.001 steps within ±5, 0.01 within ±50, 0.1 within ±500, 10 beyond, to ±20,000 points per pupil per teacher). **The log-PTR AR sets are not rescaled into levels:** every set below is recomputed from the levels regression. **Numerical checks.** Because the pooled test is an exact quadratic in b, the grid end points are checked against the closed-form roots (Table A13c) and, for the one-way sets (cell and country), against a fixest null regression at each end point; a set that reaches the grid edge is reported as unbounded, never as having an end point there.
+</div>
+
+```{r a13_setup}
+RES_LV <- RES4_LV                                                         # the main file's Wald results (PTR in levels)
+ar_txt <- function(a, mult = 1, d = 2, grid_edge_txt = TRUE) {            # every accepted component of an ar_set(), scaled by `mult` (> 0); open ends at the search-grid edge are shown as infinite
+  cmp <- attr(a, "components"); if (is.null(cmp) || !nrow(cmp)) return("empty on the searched grid")
+  nf <- paste0("%.", d, "f"); one <- function(i) sprintf("[%s, %s]", if (cmp$left_grid_edge[i]) "−∞" else sprintf(nf, cmp$lo[i] * mult), if (cmp$right_grid_edge[i]) "+∞" else sprintf(nf, cmp$hi[i] * mult))
+  txt <- paste(vapply(seq_len(nrow(cmp)), one, ""), collapse = " ∪ "); if (grid_edge_txt && any(cmp$left_grid_edge | cmp$right_grid_edge)) txt <- paste0(txt, " (unbounded: reaches the search-grid edge)"); txt }
+exact_txt <- function(E, mult = 1, d = 2) { cm <- E$components; if (!nrow(cm)) return("empty"); nf <- paste0("%.", d, "f"); paste(vapply(seq_len(nrow(cm)), function(i) sprintf("[%s, %s]", if (is.infinite(cm$lo[i])) "−∞" else sprintf(nf, cm$lo[i] * mult), if (is.infinite(cm$hi[i])) "+∞" else sprintf(nf, cm$hi[i] * mult)), ""), collapse = " ∪ ") }
+RAR <- with_treat("ptr_level", lapply(names(DOMS), function(dm) res_ar(D0, dm, "A13 headline"))); names(RAR) <- names(DOMS)
+for (dm in names(DOMS)) stopifnot(abs(mean(RAR[[dm]]$P$rf_k / RAR[[dm]]$P$pi_k) - RES_LV[[dm]]$iv$b) < 1e-6 * max(1, abs(RES_LV[[dm]]$iv$b)))   # the AR ingredients reproduce the pooled 2SLS of the main file
+```
+
+```{r a13a}
+T13a <- bind_rows(lapply(names(DOMS), function(dm) { r <- RES_LV[[dm]]; a <- RAR[[dm]]
+  tibble(Domain = DOMS[[dm]], `2SLS β [SE, cell]` = sprintf("%s [%s]", f3(r$iv$b), f3(r$iv$se_h)), `95% Wald, cell, t(48) (headline)` = fci(r$ci[["lo"]], r$ci[["hi"]], 3), `95% AR, cell clusters (headline clustering)` = ar_txt(a$ar),
+         `95% Wald, country, t(11) (comparison)` = fci(r$ci_c[["lo"]], r$ci_c[["hi"]], 3), `95% AR, country (comparison)` = ar_txt(a$arctry)) }))
+show(T13a, "Table A13a. PTR in levels: Wald interval and Anderson–Rubin sets for the effect of one more pupil per teacher (score points), cell clustering and country comparison",
+     notes = "Same sample, controls, fixed effects, weights and plausible-value pooling as Table 4. Headline (v6.32): Wald = pooled coefficient ± t(0.975, 48) × the Rubin-pooled cell-clustered SE; AR, cell clusters = the test described above with cell-clustered variance and t(48). Comparison: Wald with the country-clustered SE and t(11); AR with country-clustered variance and t(11) (the headline inference of v6.27 to v6.31). A set shown with an infinite end reaches the edge of the search grid (±20,000); the closed-form check in Table A13c says whether it is truly unbounded. Sets are shown as every accepted component, so disconnected sets would appear as unions.")
+fmt_c <- function(x, d = 2) formatC(x, format = "f", digits = d)
+wd13 <- function(a, r_lo, r_hi) if (a["bounded"] == 1 && !is.na(a["lo"])) fmt_c((a["hi"] - a["lo"]) / (r_hi - r_lo), 2) else "unbounded"
+T13b <- bind_rows(lapply(names(DOMS), function(dm) { r <- RES_LV[[dm]]; a <- RAR[[dm]]; yn <- function(x) if (isTRUE(x)) "yes" else "no"
+  tibble(Domain = DOMS[[dm]], `Wald, cell, points` = fci(r$ci[["lo"]] * DPTR, r$ci[["hi"]] * DPTR, 2), `AR, cell, points` = ar_txt(a$ar, DPTR), `Wald, country, points (comparison)` = fci(r$ci_c[["lo"]] * DPTR, r$ci_c[["hi"]] * DPTR, 2), `AR, country, points (comparison)` = ar_txt(a$arctry, DPTR),
+         `Wald, cell, SD` = fci(r$ci[["lo"]] * DPTR / r$sd, r$ci[["hi"]] * DPTR / r$sd, 3), `AR, cell, SD` = ar_txt(a$ar, DPTR / r$sd, 3),
+         `Zero inside: Wald cell | AR cell | Wald country | AR country` = paste(yn(r$ci[["lo"]] <= 0 && r$ci[["hi"]] >= 0), yn(ar_contains_zero(a$ar)), yn(r$ci_c[["lo"]] <= 0 && r$ci_c[["hi"]] >= 0), yn(ar_contains_zero(a$arctry)), sep = " | "),
+         `AR / Wald width (cell | country)` = paste(wd13(a$ar, r$ci[["lo"]], r$ci[["hi"]]), wd13(a$arctry, r$ci_c[["lo"]], r$ci_c[["hi"]]), sep = " | ")) }))
+show(T13b, "Table A13b. The common contrast PTR 20 → 22 (two more pupils per teacher): Wald against Anderson–Rubin, cell clustering (headline) and country clustering (comparison)",
+     notes = "The levels coefficient (or the end points of its set) times 2; SD = SD of the score pooled over the headline sample. All intervals come from the same levels regression; only the interval method and the clustering differ. 'AR / Wald width' is the ratio of the AR hull width to the Wald width of the same clustering.")
+```
+
+```{r a13c}
+fx_t <- function(D, dm, b, tcol = "ptr_level", vc = VC[[CL_HEAD]]) { ck <- sapply(1:NPV, function(k) { d <- dd(D, k); d$y <- d[[paste0("PV", dm, k)]] - b * d[[tcol]]; m <- feols(as.formula(sprintf("y ~ ln_births + %s | %s", CTL_H, FE_T)), d, weights = ~w, vcov = vc); c(coef(m)[["ln_births"]], se(m)[["ln_births"]]^2) })
+  mean(ck[1, ]) / sqrt(mean(ck[2, ]) + (1 + 1 / NPV) * var(ck[1, ])) }
+chk13 <- function(P, lab, b2sls, fixest_dm = NULL, vc = VC[[CL_HEAD]]) {
+  a <- ar_set(P); cmp <- attr(a, "components"); ge <- ar_grid_vs_exact(P); inside <- nrow(cmp) > 0 && any(b2sls >= cmp$lo - 1e-9 & b2sls <= cmp$hi + 1e-9)
+  pts <- if (nrow(cmp)) sum(vapply(seq_len(nrow(cmp)), function(i) sum(P$grid >= cmp$lo[i] & P$grid <= cmp$hi[i]), numeric(1))) else 0
+  step <- if (nrow(cmp) && !all(cmp$left_grid_edge | cmp$right_grid_edge)) { e <- c(cmp$lo[!cmp$left_grid_edge], cmp$hi[!cmp$right_grid_edge]); max(vapply(e, function(x) { i <- which.min(abs(P$grid - x)); max(abs(diff(P$grid[max(1, i - 1):min(length(P$grid), i + 1)]))) }, numeric(1))) } else NA_real_
+  tdiff <- NA_real_
+  if (!is.null(fixest_dm) && nrow(cmp)) { ends <- c(cmp$lo[!cmp$left_grid_edge], cmp$hi[!cmp$right_grid_edge]); if (length(ends)) tdiff <- max(vapply(ends, function(b) abs(abs(fx_t(D0, fixest_dm, b, vc = vc)) - qt(.975, P$G - 1)), numeric(1))) }
+  tibble(Set = lab, `Grid components` = ar_txt(a, 1, 3, FALSE), `Closed-form roots` = exact_txt(ge$exact, 1, 3), `Max |grid − exact|` = if (is.na(ge$max_abs_diff)) "–" else formatC(ge$max_abs_diff, format = "g", digits = 2), `Grid step at end points` = if (is.na(step)) "–" else formatC(step, format = "g", digits = 2),
+         `Grid points inside` = as.character(pts), `Open end reaches grid edge` = if (any(cmp$left_grid_edge | cmp$right_grid_edge)) "yes" else "no", `2SLS inside` = if (inside) "yes" else "NO", `Quadratic fit error` = formatC(ge$exact$quad_dev, format = "g", digits = 2),
+         `|t| at end points vs critical value: max difference (fixest)` = if (is.na(tdiff)) "–" else formatC(tdiff, format = "g", digits = 2), Agree = if (isTRUE(ge$agree)) "yes" else "NO") }
+```
+
+```{r a13c_tab}
+T13c <- bind_rows(lapply(names(DOMS), function(dm) { a <- RAR[[dm]]; b <- RES_LV[[dm]]$iv$b
+  bind_rows(chk13(a$P, paste(DOMS[[dm]], "– cell (headline)"), b, fixest_dm = dm), chk13(a$PC, paste(DOMS[[dm]], "– country (comparison)"), b, fixest_dm = dm, vc = VC$ctry)) }))
+show(T13c, "Table A13c. Numerical inversion check of every Anderson–Rubin set (PTR in levels, points per pupil per teacher)",
+     notes = "Grid components: the accepted components of the search-grid inversion (end points interpolated between the two grid points where the test changes sign). Closed-form roots: after Rubin pooling the test statistic (c(b))² − t² V(b) is an exact quadratic in b (one-way clustering, no eigenvalue repair), so the set is available in closed form; the quadratic is recovered from three grid points and validated on all grid points within ±50 (quadratic fit error = largest relative departure, which must be about zero). An infinite closed-form end must appear as a grid edge. Max |grid − exact| must be below about one grid step. Open end reaches grid edge = the set is unbounded in the searched range (±20,000); it is then reported as unbounded and no end point is quoted. |t| at end points: the pooled t statistic of a fixest null regression of the outcome minus b × PTR, evaluated at each finite end point (with the clustering of the set), minus the critical value of the set: t(0.975, 48) for the cell-clustered (headline) sets, t(0.975, 11) for the country-clustered comparison.")
+ar_fail13 <- !all(T13c$Agree == "yes") || !all(T13c$`2SLS inside` == "yes")
+```
+
+`r if (ar_fail13) "**Numerical failure:** at least one row of Table A13c disagrees with the closed-form inversion or does not contain the pooled 2SLS estimate. The affected rows are marked in the table and no conclusion rests on them." else "All Anderson–Rubin sets of Table A13a pass the numerical checks: every finite end point of the grid inversion agrees with the closed-form root to within one grid step, the fixest null regressions reproduce the critical value at the end points, no end point of a bounded set is a grid edge, and every set contains the pooled 2SLS estimate."` `r if (any(T13c$"Open end reaches grid edge" == "yes")) "A set marked as reaching the grid edge is unbounded and is reported as such." else "No set reaches the grid edge, so every set is bounded and connected in the range searched, and the closed-form inversion shows that none has a component outside it."`
+
+**Reading.** `r {nz <- sapply(names(DOMS), function(dm) isTRUE(ar_contains_zero(RAR[[dm]]$ar))); nzc <- sapply(names(DOMS), function(dm) isTRUE(ar_contains_zero(RAR[[dm]]$arctry))); paste0(if (all(nz)) "The cell-clustered AR sets (headline clustering) of the three domains all contain zero" else paste0("The cell-clustered AR set excludes zero for ", paste(tolower(unname(DOMS))[!nz], collapse = " and ")), "; ", if (all(nzc)) "so do the country-clustered AR sets (comparison)." else paste0("the country-clustered AR set (comparison) excludes zero for ", paste(tolower(unname(DOMS))[!nzc], collapse = " and "), "."), " The Wald intervals are in Table A13b.")}` `r {wd <- sapply(names(DOMS), function(dm) { a <- RAR[[dm]]$ar; if (a["bounded"] == 1 && !is.na(a["lo"])) (a["hi"] - a["lo"]) / (RES_LV[[dm]]$ci[["hi"]] - RES_LV[[dm]]$ci[["lo"]]) else NA_real_ }); wdc <- sapply(names(DOMS), function(dm) { a <- RAR[[dm]]$arctry; if (a["bounded"] == 1 && !is.na(a["lo"])) (a["hi"] - a["lo"]) / (RES_LV[[dm]]$ci_c[["hi"]] - RES_LV[[dm]]$ci_c[["lo"]]) else NA_real_ }); sprintf("With cell clustering the AR hull is %s times as wide as the Wald interval (numeracy, literacy, adaptive problem solving; unbounded sets give NA); with country clustering (comparison) %s times.", paste(ifelse(is.na(wd), "NA", formatC(wd, format = "f", digits = 2)), collapse = ", "), paste(ifelse(is.na(wdc), "NA", formatC(wdc, format = "f", digits = 2)), collapse = ", "))}`
+
+## A13d. Robustness rows: Wald and Anderson–Rubin
+
+```{r a13d}
+HC6 <- HC %>% filter(band != 3) %>% group_by(iso3c) %>% filter(n() >= 3) %>% ungroup()
+ROB_AR <- with_treat("ptr_level", bind_rows(
+  rob("R0 Headline", HC), rob("R1 No country trends (the confounded specification)", HC, fe = FE_N), rob("R2 Population weights (SPFWT0)", HC, wvar = "SPFWT0"),
+  rob("R3 Observed-PTR cells only", HC %>% filter(ptr_interp_share == 0, ptr_spliced_share == 0)), rob("R4 + age-band (cohort) fixed effects", HC, fe = FE_B, df_extra = n_distinct(HC$band) - 2),
+  rob("R5 Predetermined controls only (no school-period controls)", HC, ctl = CTL_P), rob("R6 Without ages 25–29 (age bands 4–7; countries left with fewer than three cells drop out)", HC6)))
+stopifnot(all(abs(ROB_AR$beta - ROB_LV$beta) < 1e-8), all(abs(ROB_AR$se_h - ROB_LV$se_h) < 1e-8))        # the same rows as Table 6 of the main file
+ar_row <- function(lo, hi, ok, d = 2) if (is.na(ok)) "n/a" else if (ok == 0) "unbounded" else if (is.na(lo)) "empty" else sprintf(paste0("[%.", d, "f, %.", d, "f]"), lo, hi)
+T13d <- ROB_AR %>% transmute(Row, `2SLS β` = f3(beta), `95% Wald, cell, t(K − 1)` = fci(ci_lo, ci_hi, 3), `95% AR (cell)` = mapply(ar_row, ar_lo, ar_hi, ar_ok), `F cell` = f1(F_h), `95% Wald, country (comparison)` = fci(ci_c_lo, ci_c_hi, 3), `AR contains 0` = ifelse(ar_ok == 0, "unbounded", ifelse(ar_lo <= 0 & ar_hi >= 0, "yes", "no")), `Wald contains 0` = ifelse(ci_lo <= 0 & ci_hi >= 0, "yes", "no"))
+show(T13d, "Table A13d. Robustness rows of Table 6 with the Anderson–Rubin set (numeracy, PTR in levels)", notes = paste0("The rows of Table 6 of the main file, estimated with the PTR in levels; the Wald columns are those of Table 6. AR (cell): the pooled cell-clustered test with t(K − 1), K the cells of the row (the AR sets with country clustering are computed for the headline only, Table A13a). The Wald columns are those of Table 6 (cell) with the country-clustered comparison. Unbounded: the set reaches the edge of the search grid (±20,000). R1 is the confounded specification and is not evidence of an effect. R6 has a weaker first stage than the headline (cell-clustered F ", f1(ROB_AR$F_h[7]), ", country-clustered F ", f1(ROB_AR$F_ctry[7]), "), so its Wald interval is read with that caution and its AR set is the check."), bold = 1)
+for (i in 1:nrow(ROB_AR)) log_result("A13_AR_rows", ROB_AR$Row[i], "ptr_level -> NUM", ROB_AR$beta[i], ROB_AR$se_h[i], ROB_AR$N[i], sprintf("Wald [%.4f, %.4f] t(%d), cell clusters; AR %s; F cell %.1f", ROB_AR$ci_lo[i], ROB_AR$ci_hi[i], ROB_AR$df[i], ar_row(ROB_AR$ar_lo[i], ROB_AR$ar_hi[i], ROB_AR$ar_ok[i], 4), ROB_AR$F_h[i]))
+```
+
+## A13e. Plausibly exogenous bounds and the schooling-channel bound with Anderson–Rubin sets
+
+```{r a13e, fig.cap = "Figure A13. Plausibly exogenous bounds (Conley, Hansen and Rossi 2012), numeracy, PTR in levels: union of the 95% Anderson–Rubin sets for the effect of one more pupil per teacher after subtracting γ · ln births from the outcome, as in Figure 2 but with the AR set in place of the Wald interval. Horizontal axis: δ as a share of the absolute reduced form."}
+Pn <- RAR$NUM$P; rf0 <- RES_LV$NUM$rf$b; gam <- seq(-abs(rf0), abs(rf0), length.out = 201); CIa <- t(sapply(gam, function(g) ar_set(Pn, g)))
+dl <- seq(0, abs(rf0), length.out = 101); BNDa <- tibble(share = dl / abs(rf0), lo = sapply(dl, function(d) min(CIa[abs(gam) <= d + 1e-12, "lo"])), hi = sapply(dl, function(d) max(CIa[abs(gam) <= d + 1e-12, "hi"])))
+zero_in_a <- BNDa$share[BNDa$lo <= 0 & BNDa$hi >= 0]; d_zero_a <- if (length(zero_in_a)) min(zero_in_a) else NA_real_; ok_bounded_a <- all(CIa[, "bounded"] == 1)
+ggplot(BNDa, aes(share)) + geom_ribbon(aes(ymin = lo, ymax = hi), fill = "#2e86c1", alpha = .25) + geom_line(aes(y = lo), colour = "#2e86c1") + geom_line(aes(y = hi), colour = "#2e86c1") + geom_hline(yintercept = 0, colour = "#c0392b", linetype = "dashed") +
+  labs(x = "δ / |reduced form|", y = "Effect of the PTR on numeracy (points per additional pupil per teacher)", title = if (!is.na(d_zero_a) && d_zero_a == 0) "Zero is already inside the AR set at δ = 0" else "AR bounds widen as the exclusion restriction is relaxed") + theme_minimal(base_size = 11) + theme(plot.title = element_text(face = "bold"))
+```
+
+```{r a13e_tab}
+Pn2 <- RAR$NUM$P; A_gs <- ar_set(Pn2, GH); gg_a <- seq(0, GH, length.out = 101); uni_a <- { A <- t(sapply(gg_a, function(g) ar_set(Pn2, g))); if (any(A[, "bounded"] == 0)) c(lo = -Inf, hi = Inf, bounded = 0) else c(lo = min(A[, "lo"], na.rm = TRUE), hi = max(A[, "hi"], na.rm = TRUE), bounded = 1) }
+sdn <- RES_LV$NUM$sd; ar_h <- function(a, mult = 1, d = 3) if (a["bounded"] == 0) "unbounded" else if (is.na(a["lo"])) "empty" else sprintf(paste0("[%.", d, "f, %.", d, "f]"), a["lo"] * mult, a["hi"] * mult)
+T13e <- tibble(Row = c("(i) γ = 0: schooling is a mediator or no channel (= headline)", "(ii) γ = γ*: schooling is a full exclusion violation", "(iii) Union over γ from 0 to γ*"), `95% AR (cell), points per pupil per teacher` = c(ar_txt(RAR$NUM$ar, 1, 3), ar_h(A_gs), ar_h(uni_a)),
+               `Contrast PTR 20 → 22, SD of numeracy` = c(ar_txt(RAR$NUM$ar, DPTR / sdn, 3), ar_h(A_gs, DPTR / sdn), ar_h(uni_a, DPTR / sdn)))
+show(T13e, "Table A13e. Numeracy: Anderson–Rubin sets with a direct effect of ln births calibrated to the schooling channel (PTR in levels)", notes = sprintf("The AR counterpart of Table 5c: γ* = %.2f points per unit of ln births (Table 5c), outcome = numeracy minus γ · ln births, same pooled cell-clustered test with t(48). Unbounded: the set reaches the search-grid edge for at least one γ in the union.", GH))
+```
+
+`r if (is.na(d_zero_a)) "In Figure A13 zero stays outside the AR band for every δ up to the full reduced form." else if (d_zero_a == 0) "In Figure A13 zero is already inside the AR set at δ = 0, before any exclusion failure is allowed." else sprintf("In Figure A13 zero enters the AR band at δ = %.2f of the absolute reduced form.", d_zero_a)` `r if (!ok_bounded_a) "Some of the sets are unbounded for some γ, and the band is truncated where that happens." else ""`
+
+## A13f. Labour-market outcomes (Table 5d): Anderson–Rubin sets
+
+```{r a13f}
+nar <- function(a, d = 4) ar_txt(a, 1, d)
+A11P <- with_treat("ptr_level", lapply(names(OUTS), function(y) ar_parts(A11S[[y]], A11DOM[[y]], scale = AR_SCALE11[[y]], strict = TRUE, label = paste("A13 T5d", y)))); names(A11P) <- names(OUTS)
+A11A <- lapply(A11P, ar_set)
+ARV11 <- do.call(rbind, lapply(names(OUTS), function(y) { a <- A11A[[y]]; cmp <- attr(a, "components"); ends <- c(cmp$lo[!cmp$left_grid_edge], cmp$hi[!cmp$right_grid_edge])
+  if (!length(ends)) return(NULL); data.frame(outcome = y, b = ends, pooled_abs_t = vapply(ends, function(b) abs(fx_t(A11S[[y]], A11DOM[[y]], b)), numeric(1)), crit = qt(.975, A11P[[y]]$G - 1)) }))
+T13f <- bind_rows(lapply(names(OUTS), function(y) { r <- A11[[y]]; a <- A11A[[y]]; tibble(Outcome = unname(OUTS[y]), `PTR coefficient [SE]` = sprintf("%s [%s]", formatC(r$iv$b, format = "f", digits = 4), formatC(r$iv$se_h, format = "f", digits = 4)), `95% Wald, cell, t(K − 1)` = fci(r$ci[["lo"]], r$ci[["hi"]], 4), `95% AR (cell)` = nar(a), `AR contains 0` = if (isTRUE(ar_contains_zero(a))) "yes" else "no") }))
+show(T13f, "Table A13f. Labour-market outcomes (Table 5d), PTR in levels: Wald interval and Anderson–Rubin set per additional pupil per teacher", notes = "Coefficients in outcome units per pupil per teacher (shares, or deciles). The AR set is computed on the outcome rescaled by 100 (shares) or 10 (decile) so that the grid resolves it (v6.24) and reported in natural units. Diagnostic only: see the text of Table 5d.")
+stopifnot(nrow(ARV11) == 0 || all(abs(ARV11$pooled_abs_t - ARV11$crit) < 2e-3))                                            # fixest null regressions reproduce the critical value at every finite end point
+write.csv(ARV11, file.path(LOG_DIR, paste0("a13_table5d_ar_verification-", substr(RUN_ID, 1, 8), ".csv")), row.names = FALSE)
+```
+
+## A13g. Heterogeneity by parental education (Table 7): Anderson–Rubin sets
+
+```{r a13g}
+V619_AR <- with_treat("ptr_level", v619_run(D0, "BA", verbose = FALSE, ar = TRUE))
+B13 <- V619_AR$B; A13 <- V619_AR$A
+T13g <- bind_rows(lapply(names(DOMS), function(dm) { b <- B13[B13$domain == dm, ]; tibble(Domain = DOMS[[dm]], `Difference [SE]` = sprintf("%s [%s]", f3(b$diff), f3(b$se)), `95% Wald, cell, t(48)` = fci(b$ci_lo, b$ci_hi, 3), `95% AR set (cell)` = b$AR) }))
+T13g2 <- bind_rows(lapply(c(1, 0), function(g) bind_rows(lapply(names(DOMS), function(dm) { a <- A13[A13$L == g & A13$domain == dm, ]; tibble(Group = if (g == 1) "Parents below upper secondary" else "Other respondents", Domain = DOMS[[dm]], `2SLS [SE]` = sprintf("%s [%s]", f3(a$b), f3(a$se)), `95% Wald, cell, t(48)` = fci(a$ci_lo, a$ci_hi, 3), `95% AR set (cell)` = a$AR) }))))
+show(T13g, "Table A13g. Within-cell difference by parental education (Table 7), PTR in levels: Wald interval and Anderson–Rubin set", notes = "The difference in the effect of one more pupil per teacher between respondents whose parents did not complete upper secondary and the others; the within-cell model of Table 7. AR set: Rubin-pooled over the ten plausible values, cell-clustered variance, t(48).")
+show(T13g2, "Table A13h. Each parental-education group separately (Table 7), PTR in levels", notes = "Headline specification estimated separately in each group, without the parental-education dummies. AR set: Rubin-pooled, cell-clustered variance, t(48) (the group samples keep the 49 cells).")
+```
+
+# A14. Comparison with the log-PTR specification {#a14}
+
+<div class="intro">
+**What this section does.** Compares the PTR in levels (the headline since v6.30) with the log PTR (the headline up to v6.29), on exactly the same sample, controls, weights, fixed effects, trends, instrument and clustering (since v6.32 by country × age-band cell, t(48), for both forms), for the first stage and the three domains. **Why:** the change of functional form and the change of interval method (Wald in place of Anderson–Rubin) are two separate changes and are separated here. **Units.** The two coefficients are not in the same units: the log coefficient is the change in the score per unit of ln PTR, the levels coefficient the change per additional pupil per teacher. They are compared only through a common contrast, PTR 20 → 22: levels effect = 2 × β; log effect = log(22/20) × β<sub>log</sub> = 0.0953 × β<sub>log</sub>. The two contrasts coincide only if the effect is the same proportional response at every starting PTR; the cells' PTR runs from `r f1(min(HC$ptr_level))` to `r f1(max(HC$ptr_level))`.
+</div>
+
+```{r a14_sample}
+cmp_cell <- HC %>% transmute(cell, ptr_level, ln_ptr, geo = exp(ln_ptr), gap = ptr_level - geo)
+rf_same <- max(abs(sapply(names(DOMS), function(dm) RES4_LOG[[dm]]$rf$b - RES_LV[[dm]]$rf$b)), abs(sapply(names(DOMS), function(dm) RES4_LOG[[dm]]$rf$se_h - RES_LV[[dm]]$rf$se_h)))
+T14s <- tibble(Quantity = c("Respondents / countries / cells", "Reduced form, ln births (all three domains): largest difference between the two runs", "Cell PTR: arithmetic mean (levels) minus exp(mean ln PTR) (geometric), range over the 49 cells", "Cell PTR in levels: mean (min – max), pupils per teacher"),
+               Value = c(sprintf("%s / %d / %d (both)", format(N0, big.mark = ","), G0, NC0), formatC(rf_same, format = "e", digits = 1), sprintf("%.3f to %.3f (never negative: Jensen)", min(cmp_cell$gap), max(cmp_cell$gap)), sprintf("%.2f (%.2f – %.2f)", mean(HC$ptr_level), min(HC$ptr_level), max(HC$ptr_level))))
+show(T14s, "Table A14s. What is held fixed", notes = "ptr_level is the arithmetic mean of the annual mid-primary PTR over the cohort years of the cell (the same valid years as ln_ptr); it is not exp(ln_ptr), which is the geometric mean. The reduced form does not involve the treatment and must be identical in the two specifications.")
+stopifnot(rf_same < 1e-8)
+```
+
+```{r a14_fs}
+FSc <- bind_rows(tibble(Specification = "log PTR (previous headline)", `Instrument coefficient π` = f3(HEAD_FS_LOG$pi), Unit = "ln PTR per unit of ln births", `SE (cell)` = f3(HEAD_FS_LOG$se_h), `F (cell)` = f1(HEAD_FS_LOG$F_h), `F (country, comparison)` = f1(HEAD_FS_LOG$F_ctry)),
+                 tibble(Specification = "PTR in levels (headline)", `Instrument coefficient π` = f3(HEAD_FS_LV$pi), Unit = "pupils per teacher per unit of ln births", `SE (cell)` = f3(HEAD_FS_LV$se_h), `F (cell)` = f1(HEAD_FS_LV$F_h), `F (country, comparison)` = f1(HEAD_FS_LV$F_ctry)))
+show(FSc, "Table A14a. First stage: log PTR against PTR in levels (cell clustering, country comparison)", notes = "Imputation 1 of parental education; headline controls, country FE and trends, senate weights; cell-clustered SE and F = squared t (49 clusters, t(48)); the last column is the country-clustered F (12 clusters) as the comparison. The first-stage coefficients are in different units and are not comparable; the F statistics are scale-free and are. The two-way (country × age band) first-stage variants are not shown here: their variance is repaired by an eigenvalue correction and is not validated inference (A7 keeps the disclosure for the log-PTR record).")
+```
+
+```{r a14_second}
+cmp14 <- function(dm) { L <- RES4_LOG[[dm]]; V <- RES_LV[[dm]]; aL <- L$ar; aV <- RAR[[dm]]$ar; sdv <- V$sd
+  mk <- function(form, r, mult, a_ar, unit) tibble(Domain = DOMS[[dm]], Specification = form, `β [SE] (unit)` = sprintf("%s [%s]", f3(r$iv$b), f3(r$iv$se_h)), Unit = unit, `Contrast PTR 20 → 22, points` = f2(r$iv$b * mult), `95% Wald, points` = fci(r$ci[["lo"]] * mult, r$ci[["hi"]] * mult, 2),
+                         `95% AR, points` = ar_txt(a_ar, mult, 2), `Contrast in SD` = f3(r$iv$b * mult / sdv), `95% Wald, SD` = fci(r$ci[["lo"]] * mult / sdv, r$ci[["hi"]] * mult / sdv, 3), `95% AR, SD` = ar_txt(a_ar, mult / sdv, 3),
+                         `Wald contains 0` = if (r$ci[["lo"]] <= 0 && r$ci[["hi"]] >= 0) "yes" else "no", `AR contains 0` = if (isTRUE(ar_contains_zero(a_ar))) "yes" else "no")
+  bind_rows(mk("log PTR", L, LOGC, aL, "points per unit of ln PTR"), mk("PTR in levels", V, DPTR, aV, "points per pupil per teacher")) }
+T14b <- bind_rows(lapply(names(DOMS), cmp14))
+show(T14b, "Table A14b. Second stage by domain: log PTR against PTR in levels, Wald and Anderson–Rubin, common contrast PTR 20 → 22",
+     notes = paste0("Both specifications on the same ", format(N0, big.mark = ","), " native-born respondents, ", NC0, " cells and ", G0, " countries. Contrast: levels effect = 2 × β; log effect = log(22/20) × β<sub>log</sub>, with each specification's own interval end points scaled by the same factor (the log-PTR AR set is that of the log regression, scaled to the contrast; it is not an AR set for the levels regression, which is in A13). Wald: pooled coefficient ± t(0.975, 48) × the cell-clustered SE. AR: pooled cell-clustered test, t(48). SD = SD of the score, pooled over the headline sample. The log-PTR AR sets are the pooled sets of v6.27 recomputed in this run on the native-born sample."))
+for (i in seq_len(nrow(T14b))) log_result("A14_form_comparison", paste(T14b$Domain[i], T14b$Specification[i]), "contrast PTR 20 to 22", NA, NA, N0, sprintf("beta %s; points %s; Wald %s; AR %s; SD %s", T14b$`β [SE] (unit)`[i], T14b$`Contrast PTR 20 → 22, points`[i], T14b$`95% Wald, points`[i], T14b$`95% AR, points`[i], T14b$`Contrast in SD`[i]))
+```
+
+```{r a14_decomp}
+dec <- function(dm) { L <- RES4_LOG[[dm]]; V <- RES_LV[[dm]]; aL <- L$ar; aV <- RAR[[dm]]$ar
+  tibble(Domain = DOMS[[dm]], `log PTR, Wald` = fci(L$ci[["lo"]] * LOGC, L$ci[["hi"]] * LOGC, 2), `log PTR, AR` = ar_txt(aL, LOGC, 2), `Levels, Wald` = fci(V$ci[["lo"]] * DPTR, V$ci[["hi"]] * DPTR, 2), `Levels, AR` = ar_txt(aV, DPTR, 2)) }
+T14c <- bind_rows(lapply(names(DOMS), dec))
+show(T14c, "Table A14c. Separating the two changes: functional form (columns) and interval method (rows within a form), contrast PTR 20 → 22, score points", notes = "Read across a row pair to see the effect of the functional form with the interval method held fixed (Wald against Wald, AR against AR); read within a form to see the effect of the interval method with the functional form held fixed (Wald against AR). Each cell is a 95% interval for the change in the score when the PTR rises from 20 to 22.")
+```
+
+**Reading.** `r {sgn <- sapply(names(DOMS), function(dm) sign(RES4_LOG[[dm]]$iv$b) == sign(RES_LV[[dm]]$iv$b)); if (all(sgn)) "The sign of the estimated effect is the same in the two functional forms in all three domains." else "The sign of the estimated effect differs between the functional forms in at least one domain."}` `r {m <- sapply(names(DOMS), function(dm) c(log = RES4_LOG[[dm]]$iv$b * LOGC, lev = RES_LV[[dm]]$iv$b * DPTR)); sprintf("For the contrast PTR 20 → 22 the point estimates are %s points (log) and %s points (levels) for numeracy, %s and %s for literacy, %s and %s for adaptive problem solving: the levels contrast is %s the log contrast.", f2(m["log", 1]), f2(m["lev", 1]), f2(m["log", 2]), f2(m["lev", 2]), f2(m["log", 3]), f2(m["lev", 3]), if (all(abs(m["lev", ]) > abs(m["log", ]))) "larger in absolute value than" else if (all(abs(m["lev", ]) < abs(m["log", ]))) "smaller in absolute value than" else "mixed relative to")}` The difference is the functional form. The log specification implies a marginal effect of β<sub>log</sub> / PTR per additional pupil, which falls in absolute value as the PTR rises; for numeracy it is `r f2(RES4_LOG$NUM$iv$b / 21)` points per pupil at the midpoint PTR of 21, against the constant `r f2(RES_LV$NUM$iv$b)` of the levels specification; the two marginal effects are equal at a PTR of about `r f1(RES4_LOG$NUM$iv$b / RES_LV$NUM$iv$b)` pupils per teacher (the cells' mean is `r f1(mean(HC$ptr_level))`), so a contrast that starts above that PTR is smaller in the log specification and a contrast that starts below it is larger. The data do not choose between the two forms, and neither is preferred on the basis of significance. The change of interval method is a separate change: with the functional form fixed, the Anderson–Rubin set and the Wald interval can be compared in Table A14c (A14b gives the widths and whether each contains zero). An interval that contains zero is compatible with no effect and with effects of either sign; it is not evidence of no effect.
+
+
+# A15. Conditional wild cluster bootstrap Anderson–Rubin checks of the zero null {#a15}
+
+<div class="intro">
+**What this section does, and what it does not.** It tests one null, H<sub>0</sub>: the structural PTR coefficient is zero (β<sub>0</sub> = 0), with a null-imposed wild cluster restricted bootstrap-t, separately for each of the ten plausible-value / imputation pairs, for the three outcomes and for two clusterings: the **country × age-band cell** (49 clusters, the main clustering) and the **country** (12 clusters, the sensitivity). **Why this is the reduced form:** the Anderson–Rubin auxiliary regression uses the outcome *Y − β<sub>0</sub> × PTR* on the excluded instrument (ln births), the same controls, country fixed effects, country linear trends and weights as the 2SLS. With β<sub>0</sub> = 0 the outcome is *Y* itself, so the auxiliary regression is the reduced form and the test is a test of the excluded instrument. It produces **no new coefficient estimate and no bootstrap confidence interval**. Because the PTR does not enter when β<sub>0</sub> = 0, the regression is identical for the PTR in levels and for ln PTR (same sample and controls), so it is **not** evidence about the two functional forms separately and is not repeated for ln PTR.
+
+**Status.** A scoped robustness check. The pooled 95% Wald interval (Rubin's rules, t(G − 1)) remains the main inference; the pooled Anderson–Rubin sets (A13) remain the appendix inference check; this section replaces neither. Each p-value below is **conditional on the plausible-value / imputation pair** it was computed for. The ten p-values of an outcome are **not** combined: they are not averaged, the ten datasets are not stacked, the plausible values are not averaged, and no Rubin-pooled bootstrap procedure exists or is invented here (not implemented). A range or a median is shown only to describe how the ten pair-specific p-values are spread; it is not a pooled p-value and not a significance test.
+</div>
+
+```{r a15_setup}
+source(file.path(PROJECT_ROOT, "analysis/scripts/v6_33_wcb_lib.R"))
+WCB_CSV <- file.path(PROJECT_ROOT, "outputs/appendix/a15_wild_bootstrap_ar_native.csv"); WCB_JSON <- file.path(PROJECT_ROOT, "outputs/wild_bootstrap_native/settings.json"); WCB_VAL <- file.path(PROJECT_ROOT, "outputs/wild_bootstrap_native/validation_checks.csv")   # v6.34: native-born run (the v6.33 full-resident files are kept)
+if (!all(file.exists(WCB_CSV, WCB_JSON, WCB_VAL))) stop("A15: saved bootstrap results are missing. Run `Rscript analysis/scripts/v6_33_wild_bootstrap_ar.R` (it caches; add --recompute to rerun the 60 bootstraps).")
+WCB <- read.csv(WCB_CSV); WCBS <- jsonlite::fromJSON(WCB_JSON); WCBV <- read.csv(WCB_VAL)
+if (!requireNamespace("fwildclusterboot", quietly = TRUE)) stop("A15: fwildclusterboot is not installed, so the input key of the saved results cannot be verified (installed version recorded in the results: ", WCBS$packages$fwildclusterboot, ").")
+# Stale-result guard: the key is a hash of the data columns, the settings, the code version and the package versions. A mismatch stops the render instead of showing results computed for something else.
+if (!identical(unique(WCB$input_key), wcb_key(D0)) || !identical(WCBS$input_key, wcb_key(D0))) stop("A15: the saved bootstrap results were computed for different data, settings, code or package versions than the current ones. Rerun `Rscript analysis/scripts/v6_33_wild_bootstrap_ar.R` (add --recompute to force).")
+stopifnot(nrow(WCB) == 60, all(WCBV$pass), all(WCB$sample == "native"), identical(WCBS$sample, "native"), all(WCB$N == nrow(D0)))
+WCB$outcome_label <- DOMS[WCB$outcome]
+for (i in seq_len(nrow(WCB))) log_result("A15_wild_bootstrap_ar", paste(WCB$outcome_label[i], WCB$clustering[i], "pair", WCB$pair[i]), "p, conditional on the pair", WCB$p_bootstrap_conditional_on_pair[i], NA, WCB$N[i], sprintf("%s clusters %d, %s weights, B %d, seed %d", WCB$cluster_variable[i], WCB$n_clusters[i], WCB$bootstrap_weights[i], WCB$B[i], WCB$seed[i]))
+```
+
+```{r a15_settings}
+T15a <- tibble(Item = c("Null tested", "Auxiliary regression", "Estimator and software", "Bootstrap variant", "Statistic", "Bootstrap weights", "Clusters", "Finite-sample correction", "Replications and seed", "p-value", "Runs"),
+  Value = c("β0 = 0: reduced-form test of the excluded instrument (ln births); no coefficient, no confidence set",
+            "Weighted least squares of the outcome on ln births, female, parental education (imputation k), ln GDP per capita at b−1, education spending, unemployment, country dummies and country-specific linear trends (explicit regressors; the same linear model as `| iso3c + iso3c[tr]`), senate weights",
+            sprintf("fwildclusterboot %s (R engine, `boottest`; fast algorithm of Roodman, MacKinnon, Nielsen and Webb 2019); fixest %s; dqrng %s; %s", WCBS$packages$fwildclusterboot, WCBS$packages$fixest, WCBS$packages$dqrng, WCBS$packages$R),
+            "WCR (restricted, null imposed), `bootstrap_type = fnw11`, bootstrap-t",
+            "Cluster-robust t of the instrument coefficient, recomputed in every draw",
+            "Rademacher for the cell clustering; Webb six-point for the country clustering",
+            sprintf("%d country × age-band cells (main); %d countries (sensitivity); one-way", unique(WCB$n_clusters[WCB$clustering == "cell"]), unique(WCB$n_clusters[WCB$clustering == "ctry"])),
+            "(N − 1)/(N − K) × G/(G − 1) with K counting every regressor including the explicit country dummies and trends (31). Observed and bootstrap t share this constant, so the p-value does not depend on it; for cell clustering it equals fixest's convention for the Wald interval, for country clustering fixest drops the nested country effects from K (a constant ratio of 1.0002 in the SE)",
+            sprintf("B = %s per run; seed %d (R and dqrng), set before every run; one thread", format(WCBS$B, big.mark = ","), WCBS$seed),
+            "Two-sided: share of the B bootstrap |t*| exceeding the observed |t| (package convention; the original sample is not among the draws)",
+            "3 outcomes × 2 clusterings × 10 pairs = 60 separate bootstraps"))
+show(T15a, "Table A15a. Procedure and settings of the conditional bootstrap checks", notes = paste0("Code: `analysis/scripts/v6_33_wild_bootstrap_ar.R` (settings in `v6_33_wcb_lib.R`); results `outputs/appendix/a15_wild_bootstrap_ar_native.csv`; settings and validation `outputs/wild_bootstrap_native/` (v6.34, native-born sample; the v6.33 full-resident run is kept in `outputs/wild_bootstrap_full/`). The weights and the country effects with trends cannot be combined in the package's absorbed-effects mode (it aborts for weights with absorbed effects and does not support varying-slope effects), which is why they are explicit regressors. Input key ", substr(WCBS$input_key, 1, 8), "."))
+```
+
+```{r a15_main}
+cl_lab <- c(cell = "Cell clustering (49 clusters, Rademacher): main", ctry = "Country clustering (12 clusters, Webb): sensitivity")
+T15b <- bind_rows(lapply(c("cell", "ctry"), function(cl) bind_rows(lapply(names(DOMS), function(dm) { w <- WCB[WCB$outcome == dm & WCB$clustering == cl, ]; w <- w[order(w$pair), ]
+  as_tibble(c(list(Clustering = cl_lab[[cl]], Outcome = DOMS[[dm]]), setNames(as.list(f3(w$p_bootstrap_conditional_on_pair)), paste0("pair ", w$pair)), list(`min – median – max (descriptive)` = sprintf("%s – %s – %s", f3(min(w$p_bootstrap_conditional_on_pair)), f3(median(w$p_bootstrap_conditional_on_pair)), f3(max(w$p_bootstrap_conditional_on_pair)))))) }))))
+show(T15b, "Table A15b. Wild cluster bootstrap p-values of H0: β = 0, conditional on the plausible-value / imputation pair",
+     notes = "Each entry is the two-sided null-imposed bootstrap-t p-value of the instrument coefficient (reduced form) for plausible value k paired with the parental-education imputation k, with 9,999 draws. The ten p-values of a row are separate conditional results: they are not combined, averaged or stacked, and the last column describes their spread only (it is not a pooled p-value and not a test). Pooled inference is the Wald interval of the main file and the Anderson–Rubin sets of A13.")
+```
+
+```{r a15_ref}
+ref15 <- bind_rows(lapply(names(DOMS), function(dm) { r <- RES4_LV[[dm]]; w <- WCB[WCB$outcome == dm, ]
+  tibble(Outcome = DOMS[[dm]], `Pooled Wald p, cell, t(48) (main inference)` = f3(r$p), `Pooled Wald p, country, t(11) (comparison)` = f3(r$p_c), `Pooled 95% AR set, cell (A13)` = fmt_ar(RES4[[dm]]$ar),
+         `Conventional pair-specific cell p, range (t(48), no bootstrap)` = sprintf("%s – %s", f3(min(w$p_conventional_t_G1[w$clustering == "cell"])), f3(max(w$p_conventional_t_G1[w$clustering == "cell"])))) }))
+show(ref15, "Table A15c. For orientation: the pooled procedures this check does not replace", notes = "Different procedures answer different questions and are not one-to-one comparable: the pooled Wald p and the pooled AR set combine the ten pairs by Rubin's rules; the conventional pair-specific p is the cluster-robust t of the same reduced-form regression referred to t(48) without bootstrap.")
+```
+
+```{r a15_val}
+vsum <- WCBV %>% filter(group %in% c("auxiliary_regression", "finite_sample", "bootstrap")) %>% mutate(e1 = suppressWarnings(as.numeric(sub(" .*", "", expected))), a1 = suppressWarnings(as.numeric(sub(" .*", "", actual))), dev = ifelse(!is.na(e1) & !is.na(a1), abs(a1 - e1), NA_real_), first = sub(" .*", "", actual)) %>%
+  transmute(Check = check, `Max deviation (0 = identical)` = ifelse(is.na(dev), first, formatC(dev, format = "g", digits = 3)), Tolerance = ifelse(tolerance == 0, "exact", formatC(tolerance, format = "g", digits = 1)), Passed = ifelse(pass, "yes", "NO")) %>% filter(Check != "one seed, recorded")
+show(vsum, "Table A15d. Validation before the bootstrap output is used", notes = paste0(nrow(WCBV), " checks in total (baseline specification, sample, auxiliary regression, finite-sample factors, bootstrap), all passed (`outputs/wild_bootstrap_native/validation_checks.csv`). The draw-level check reconstructs the bootstrap weights from the seeded stream, builds the bootstrap outcome from the restricted fit and residuals, re-estimates the full regression with fixest and compares its cluster-robust t with the package's bootstrap t for 25 draws in each of 12 cases (outcomes × clusterings × pairs 1 and 10)."))
+```
+
+```{r a15_text, results = "asis"}
+pr <- function(dm, cl) WCB$p_bootstrap_conditional_on_pair[WCB$outcome == dm & WCB$clustering == cl]
+cat(sprintf("**Reading (conditional on the pair; no pooled statement).** With cell clustering the ten pair-specific p-values lie between %s and %s for numeracy, between %s and %s for literacy and between %s and %s for adaptive problem solving; with country clustering they lie between %s and %s (numeracy), %s and %s (literacy) and %s and %s (adaptive problem solving). ",
+  f3(min(pr("NUM", "cell"))), f3(max(pr("NUM", "cell"))), f3(min(pr("LIT", "cell"))), f3(max(pr("LIT", "cell"))), f3(min(pr("APS", "cell"))), f3(max(pr("APS", "cell"))),
+  f3(min(pr("NUM", "ctry"))), f3(max(pr("NUM", "ctry"))), f3(min(pr("LIT", "ctry"))), f3(max(pr("LIT", "ctry"))), f3(min(pr("APS", "ctry"))), f3(max(pr("APS", "ctry")))))
+nlow <- WCB %>% filter(p_bootstrap_conditional_on_pair < 0.05) %>% count(outcome, clustering)
+cat(if (nrow(nlow)) paste0("A pair-specific p-value below 0.05 occurs in ", paste(sprintf("%s with %s clustering (%d of 10 pairs)", DOMS[nlow$outcome], c(cell = "cell", ctry = "country")[nlow$clustering], nlow$n), collapse = "; "), "; it describes that pair only and does not translate into a pooled or a headline result. ") else "No pair-specific p-value is below 0.05. ")
+cat("These numbers are checks of the zero null of the reduced form for each pair. They do not replace the pooled Wald or the pooled Anderson–Rubin inference, they provide no coefficient estimate or confidence set, and a fully pooled bootstrap procedure is **not implemented**. With 12 countries the Webb weights give a coarse reference distribution; the country-clustered results are a sensitivity check, not the main clustering.
+
+")
+```
+
+# Change log {#sec-changelog}
+
+```{r save_current_appendix, include=FALSE}
+saveRDS(list(A1 = A1, exact_annual = EXA_A, exact_band = EXA_5,
+             other_rows = A8, full_resident = T8c, sample = SAMPLE_ID, leave_country_out = LOO, first_stage_wider = FS6,
+             cycle1 = E10, pooled_cycles = EP, cycle_comparison = T10p,
+             cycle_slope_test = if (exists("CYC")) CYC else NULL),
+        file.path(CACHE_DIR, "v6_34_appendix_results.rds"))   # v6.34: new file name, so the v6.22 to v6.33 full-resident results file is not overwritten
+```
+
+| Version | Date | Change |
+|---|---|---|
+| **6.34** | 19 Oct 2026 | **Headline sample: respondents born in the survey country, fixed native-born weights (author decision after the full and native-born estimates had been seen; the project notes).** A1 to A3, A7 to A9, A11 and A13 to A15 are recomputed on the 19,063 native-born respondents; the A8 dating rows are recomputed on that sample by `analysis/scripts/v6_34_dating_sensitivities.R` (`outputs/appendix/a8_dating_sensitivities_native.csv`); A15 is a fresh native-born bootstrap run (`outputs/wild_bootstrap_native/`, same method, seed and draws). The former native-born rows of A8 and A11a become full-resident comparison rows, and the new A8c gives the full resident sample in all three domains with AR checks plus the full-sample birthplace balance (A8d). A11d: born in the country is not applicable in the headline and is shown as the full-sample diagnostic. A12a reads the native-born descriptive table. **A6 and A10 stay full-resident records** (historical stopped window; separate designs); they are not native-born checks. |
+| **6.33** | 17 Oct 2026 | **New A15: conditional null-imposed wild cluster bootstrap-t Anderson–Rubin checks of the zero null** (reduced-form test of the excluded instrument), separately for each of the ten plausible-value / imputation pairs, three outcomes, cell clustering (main, Rademacher) and country clustering (sensitivity, Webb), 9,999 draws, seed 20261017, `fwildclusterboot` 0.14.0. p-values are conditional on the pair and are not pooled; no estimate, standard error, interval or sample of any other section changes. Cleanup: the old mean-plausible-value Webb bootstrap (`BOOT_MODE`, off since v6.25, never part of the thesis tables) and its call sites are removed; the saved data files are no longer overwritten by an ordinary render (explicit refresh `V6_REFRESH_DATA=on`); stars of Table 7 now use the p-value of their own row (t(clusters − 1)). Record: the project notes, `outputs/wild_bootstrap_full/`. |
+| **6.32** | 17 Oct 2026 | **Headline clustering: country × age-band cell (49 clusters, t(48)) in place of country (12 clusters, t(11)); author decision, not selected by significance.** Every SE, first-stage F, Wald interval and p-value of A1 to A9, A11, A13 and A14 uses the cell clustering with the number of cells of the row's own sample; country clustering is kept as a labelled comparison (A1 F, A2 via Table 3b, A7, A8, A9, A11c, A13, A14a); the leave-one-country-out jackknife stays a country-deletion method; the two-way variance stays a disclosure. A9 (leave-one-country-out) and A9b (leave-one-cell-out, 48 cells remain, t(47)) use the cells that remain; the AR sets of the 49 leave-one-cell-out runs are **not** recomputed. A13 recomputes the AR sets with cell clustering (headline) and with country clustering (comparison), with the closed-form inversion check for both. **A10 (Cycle 1) is a documented exception**: log PTR and country clustering, as in v6.31, with its own log-PTR, country-clustered Cycle 2 reference rows. A6c: the two-way SE and F columns now show the two-way values (they showed the headline columns by mistake). The dating sensitivities of A8 are recomputed with cell clustering by `analysis/scripts/v6_28_dating_sensitivities.R`. The wild bootstrap is not part of this update. See `outputs/cell_clustering_update_20261017`. |
+| **6.31** | 16 Oct 2026 | **A1 to A9 and A11 re-expressed in levels.** The sections that carry the treatment (A1 specification grid, A2 exact age, A3 country slopes, A6 wider window, A7 clusterings and leverage, A8 other rows with the dating sensitivities recomputed by `analysis/scripts/v6_28_dating_sensitivities.R` in levels, A9 leave-one-country-out and leave-one-cell-out, A11 heterogeneity checks) now use the PTR in levels with the 95% Wald interval as the main number and the AR set as a labelled check; A9b (49 runs) is Wald only. A10 (Cycle 1) stays a log-PTR record (no PTR in levels in its cell files); A4, A5 and A12 are unchanged in content. The v6.27 log-PTR numbers are kept in A14 (headline) and in git history. |
+| **6.30** | 16 Oct 2026 | **PTR in levels and Wald intervals in the main file; this appendix gets A13 and A14.** A13: the Anderson–Rubin sets recomputed for the PTR in levels (country, jackknife and cell variance, the Table 6 rows, the plausibly-exogenous and schooling-channel bounds, Table 5d, Table 7), with a closed-form check of every grid inversion and a fixest check at the end points. A14: the first stage and the three domains for the log PTR and the levels on the same sample, compared through the contrast PTR 20 → 22, with the functional-form and interval-method changes separated. A1 to A12 keep the log-PTR record of v6.27 (rebuilt under `TREAT = "ln_ptr"`); nothing in them is re-expressed in levels. |
+| **6.22** | 10 Oct 2026 | Corrected Cycle 2 exposure averaging to 1973–1997 for ages 25–49, including annual/exact-age comparisons and all dependent results. Sample and estimation rules unchanged. Pooled AR retained; bootstrap disabled for this run. See the project notes. |
+| **6.27** | 14 Oct 2026 | **Country clustering as the headline inference** (specification note, section "v6.27 amendment"). Every SE, first-stage F and AR set of this file is clustered by country, t(G−1) with G the countries in the sample (A2 annual: 10; A10b pooled cycles: countries, not country × cycle). A7 is rebuilt: country, cell, jackknife and a two-way disclosure row, leverage table A7c and R4 with country clustering; A9b recomputes the 49 leave-one-cell-out runs with country clustering and draws unbounded and disjoint sets. A6 keeps its two-way first-stage columns because the v6.1 gate was set on them. |
+| **6.28** | 16 Oct 2026 | **Dating sensitivities recomputed with country clustering** (specification note, section "v6.28 amendment"). Table A8 gets three rows after the headline: France and Portugal dated 2023 (France's bands rebuilt), the Irish 1990 fallback lag 9.5 and the full-coverage cells (addendum); all are read from `outputs/appendix/a8_dating_sensitivities.csv` (script `analysis/scripts/v6_28_dating_sensitivities.R`) and logged as `A8_dating_sensitivities`. The unnumbered "Reference-year uncertainty" section, which quoted the two-way values, is deleted. No existing number changes; the file's `DOC_VERSION` label stays 6.27. |
+| **6.25** | 13 Oct 2026 | **Bootstrap dropped from every appendix table, note and text** (the `BOOT_ON` switch of the main file; code kept), no stars on the 2SLS gradient coefficients (A11b), and **Figure A9b** (leave-one-cell-out numeracy 2SLS for all 49 cells with their AR sets). Specification note, section "v6.25 amendment". |
+| **6.21** | 10 Oct 2026 | **AR intervals pooled over the ten plausible-value / imputation pairs** in A1, A2, A7, A8 (including the native-born row), A9 and A10 (specification note, section "v6.21 amendment"; function `ar_pool` of the main file, with the pooled-cycles version `ar_parts_p`). Point estimates, SEs, first stages and F are unchanged. Bootstrap p-values are conditional diagnostics (mean plausible value, imputation 1). Old and new intervals: the project notes. |
+| **6.19** | 8 Oct 2026 | **New appendix A11: checks of the heterogeneity by parental education (robustness of the within-cell difference, gradient across three groups, country-clustered version, balance by group, bootstrap by imputation), and a native-born row in A8.** The main file reports the difference in Table 7. Rules fixed and committed before any estimate (specification note, sections v6.18 and v6.19). The headline and A1 to A10 are unchanged. The label A11 was used on 5 Oct for the labour-market outcomes, which moved to the main file as Table 5d the same day. |
+| **6.13** | 5 Oct 2026 | **Labour market outcomes (employment, unemployment, earnings decile) were added as appendix A11 and moved the same day to the main file as Table 5d (validity section); no appendix section remains.** Headline unchanged. |
+| **6.8** | 2 Oct 2026 | **New appendix A10: PIAAC Cycle 1.** A10a replicates the v6.0 headline unchanged in Cycle 1 at the same ages (25-49, cohorts born about 1962-1986) with a pre-set first-stage gate. A second pre-specified part (A10b, the same cohorts at two ages) was run and removed from the appendix the same day as not informative (specification note, v6.8 addendum 2). Rules fixed and committed before any Cycle 1 estimate (section v6.8). The headline and A1-A9 are unchanged; Cycle 1 had been dropped in v6 and is reinstated as an appendix item only. |
+
+```{r ar_checks, include=FALSE}
+# v6.24: summary of the check run after every AR (pooled 2SLS inside its set; bounded sets span at least 50 grid points). Written to logs/ar_checks_appendix-<run date>.csv and to the results log.
+ARC <- do.call(rbind, AR_CHK_ENV$rows)
+if (!is.null(ARC)) { write.csv(ARC, file.path(LOG_DIR, paste0("ar_checks_appendix-", substr(RUN_ID, 1, 8), ".csv")), row.names = FALSE)
+  log_result("AR_check", "appendix", "n_checked", nrow(ARC), NA, nrow(ARC), sprintf("failed %d: %s", sum(!ARC$pass), paste(ARC$label[!ARC$pass], collapse = " | "))) }
+```
+
+```{r save_log, include=FALSE}
+sessionInfo()
+```

@@ -1,0 +1,9 @@
+Country,Age_group,PTR_years,Prebirth_GDP_years,Spending_years,Unemployment_years,Respondents,Macro_complete
+Austria,25–34,10,10,10,10,898,True
+Austria,35–44,10,10,10,10,902,True
+Denmark,25–34,3,10,10,10,1094,False
+Denmark,35–44,10,10,10,10,1139,True
+Norway,25–34,0,10,10,10,769,False
+Norway,35–44,0,10,10,10,765,False
+Sweden,25–34,10,10,10,10,718,True
+Sweden,35–44,5,10,8,10,685,False

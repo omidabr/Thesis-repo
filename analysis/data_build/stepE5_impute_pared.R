@@ -1,0 +1,25 @@
+# Multiple imputation of parental education (PAREDC2, 1-3) for the main specification: 10 imputed sets, to be paired with the 10 plausible values.
+# mice, predictive mean matching. Predictors available in every country: country, female, 10-year age band, mean numeracy PV, mean literacy PV. (Own schooling and native-born are missing wholesale in AUT, DNK, SWE, so not used.)
+suppressPackageStartupMessages({library(dplyr); library(mice)})
+P <- file.path(Sys.getenv("PIAAC_DIR", "C:/uni/PADOVA/Thesis/PIAAC"), "data")
+ctry <- c("AUT","CZE","DEU","DNK","ESP","FRA","GBR","IRL","ITA","LTU","LVA","PRT","SVK","SWE")
+cl <- function(x) ifelse(x >= 6, NA, x)
+r <- readRDS(file.path(P, "step7_respondents.rds")) %>% mutate(rowid = row_number()) %>% filter(iso3c %in% ctry, !is.na(SPFWT0), !is.na(PVNUM1))
+r$female <- as.numeric(cl(r$GENDER_R) == 2); r$female[is.na(r$female)] <- 0
+r$age10 <- ifelse(is.na(r$AGEG10LFS), 3, r$AGEG10LFS)
+r$pvnum <- rowMeans(r[, paste0("PVNUM", 1:10)]); r$pvlit <- rowMeans(r[, paste0("PVLIT", 1:10)])
+r$pared <- cl(r$PAREDC2)
+d <- data.frame(pared = r$pared, country = factor(r$iso3c), female = r$female, age10 = r$age10, pvnum = r$pvnum, pvlit = r$pvlit)
+cat("missing parental education:", sum(is.na(d$pared)), "of", nrow(d), "\n")
+set.seed(20261001)
+imp <- mice(d, m = 10, method = c("pmm", "", "", "", "", ""), maxit = 5, printFlag = FALSE)
+out <- data.frame(rowid = r$rowid, iso3c = r$iso3c, pared_obs = r$pared)
+for (i in 1:10) out[[paste0("pared_imp", i)]] <- complete(imp, i)$pared
+saveRDS(out, file.path(P, "stepE5_pared_imputed.rds"))
+# diagnostics: distribution of parental education, observed vs imputed (set 1), by country
+miss <- is.na(out$pared_obs)
+cat("\noverall share of categories 1/2/3, observed:", round(prop.table(table(out$pared_obs)), 3), "\n")
+cat("imputed values (set 1, missing only):          ", round(prop.table(table(out$pared_imp1[miss])), 3), "\n")
+cat("any NA left after imputation:", anyNA(out[, paste0("pared_imp", 1:10)]), "\n")
+by <- out %>% group_by(iso3c) %>% summarise(missing = round(mean(is.na(pared_obs)), 3), mean_obs = round(mean(pared_obs, na.rm = TRUE), 2), mean_imp_set1_missing_only = round(mean(pared_imp1[is.na(pared_obs)]), 2))
+print(as.data.frame(by))

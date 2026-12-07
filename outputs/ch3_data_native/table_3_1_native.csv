@@ -1,0 +1,14 @@
+"Country","PTR_source_and_territory","Cells","Respondents","PTR_inputs","Observed_pct","Spliced_pct","Interpolated_pct","Cells_with_fill","Respondents_full_resident"
+"Czechia","UIS",3,1344,15,93.3333333333333,0,6.66666666666667,1,1427
+"Germany","UIS unified Germany",3,1092,13,100,0,0,0,1462
+"Spain","UIS; accepted WDI archive",4,1801,20,90,0,10,2,2330
+"Finland","UIS; Finnish Statistical Yearbooks 1985–93",5,1802,25,56,36,8,3,2004
+"France","UIS; accepted WDI archive",5,2674,25,88,0,12,2,3027
+"England","England DfE to 2000; UK trend after",5,2020,25,78,22,0,2,2691
+"Hungary","UIS",3,1187,13,92.3076923076923,0,7.69230769230769,1,1257
+"Ireland","UIS; accepted WDI archive",5,1482,25,100,0,0,0,2143
+"Italy","UIS",5,1207,25,96,0,4,1,2182
+"Lithuania","UIS",3,1697,15,100,0,0,0,1775
+"Latvia","UIS",3,1574,15,100,0,0,0,1630
+"Portugal","UIS; WDI archive; PORDATA/DGEEC 1989, 1996–99",5,1183,25,80,20,0,3,1713
+"Total","Pooled headline cells",49,19063,241,87.7593360995851,8.09128630705394,4.149377593361,15,23641

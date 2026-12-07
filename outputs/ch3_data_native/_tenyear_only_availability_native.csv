@@ -1,0 +1,9 @@
+"Country","Age_group","PTR_years","Prebirth_GDP_years","Spending_years","Unemployment_years","Respondents","Macro_complete","iso3c","band10","respondents_native","Macro_complete_native"
+"Austria","25–34",10,10,10,10,898,"True","AUT",3,632,TRUE
+"Austria","35–44",10,10,10,10,902,"True","AUT",4,691,TRUE
+"Denmark","25–34",3,10,10,10,1094,"False","DNK",3,543,FALSE
+"Denmark","35–44",10,10,10,10,1139,"True","DNK",4,778,TRUE
+"Norway","25–34",0,10,10,10,769,"False","NOR",3,0,FALSE
+"Norway","35–44",0,10,10,10,765,"False","NOR",4,0,FALSE
+"Sweden","25–34",10,10,10,10,718,"True","SWE",3,0,FALSE
+"Sweden","35–44",5,10,8,10,685,"False","SWE",4,0,FALSE

@@ -1,0 +1,13 @@
+Country,Entry_age,Primary_duration_years,Midprimary_m_years_after_birth,Fallback_entry_age_cohorts,Nominal_cohorts
+Czechia,6,4–5,8.5–9,0,25
+Germany,6,4,8.5,0,25
+Spain,6,5–6,9–9.5,0,25
+Finland,7,6,10.5,0,25
+France,6,5,9,0,25
+England,5,6,8.5,0,25
+Hungary,7,4,9.5,0,25
+Ireland,5–6,6–8,8.5–9.5,1,25
+Italy,6,5,9,0,25
+Lithuania,7,4,9.5,0,25
+Latvia,7,4,9.5,0,25
+Portugal,6,6,9.5,0,25

@@ -1,0 +1,20 @@
+{
+  "countries": 12,
+  "cells": 49,
+  "respondents": 23641,
+  "cohort_min": 1973,
+  "cohort_max": 1997,
+  "ptr_inputs": 241,
+  "ptr_source_shares_pct": {
+    "observed": 88.589212,
+    "spliced": 8.091286,
+    "interpolated": 3.319502
+  },
+  "sample_flow": {
+    "participants": 23,
+    "public_files": 22,
+    "after_tenyear_exclusions": 18,
+    "after_switzerland": 17,
+    "retained": 12
+  }
+}

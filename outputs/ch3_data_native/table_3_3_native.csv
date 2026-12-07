@@ -1,0 +1,24 @@
+"Country","Fieldwork_start","Fieldwork_end","Public_age","Birth_year_derivation","First_PTR_midyear","Last_PTR_midyear","Macro_complete_cells","Respondents_in_those_cells","Status","Primary_reason","Respondents_full_resident"
+"Netherlands","5 Sep 2022","6 Aug 2023","No public file","—",,,0,0,"Excluded","No public-use file",0
+"Austria","1 Sep 2022","15 May 2023","10-year bands","Age band only",1981,2006,0,0,"Excluded","Ten-year age bands only",0
+"Denmark","1 Sep 2022","16 Jun 2023","10-year bands","Age band only",1985,2001,0,0,"Excluded","Ten-year age bands only",0
+"Norway","1 Sep 2022","30 Jun 2023","10-year bands","Age band only",,,0,0,"Excluded","Ten-year age bands only",0
+"Sweden","3 Oct 2022","22 Jun 2023","10-year bands","Age band only",1993,2008,0,0,"Excluded","Ten-year age bands only",0
+"Switzerland","5 Sep 2022","21 May 2023","5-year bands","Age band only",,,0,0,"Excluded","No usable historical PTR/school timing",0
+"Belgium (Flanders)","1 Sep 2022","18 Jun 2023","Exact age","2022 − exact age",1982,2007,1,303,"Excluded","Flanders sample; whole-Belgium PTR; fewer than 3 cells",382
+"Croatia","15 Sep 2022","19 Jun 2023","Exact age","2022 − exact age",1996,2007,2,748,"Excluded","PTR/control gaps; fewer than 3 cells",800
+"Estonia","12 Sep 2022","30 Apr 2023","5-year bands","Age band only",1999,2008,2,1082,"Excluded","PTR gaps; fewer than 3 cells",1183
+"Poland","5 Sep 2022","30 Apr 2023","Exact age","2022 − exact age",2001,2008,1,474,"Excluded","PTR gaps; fewer than 3 cells",477
+"Slovakia","5 Sep 2022","11 Jun 2023","Exact age","2022 − exact age",1993,2006,2,981,"Excluded","Birth-year-minus-one GDP gap; fewer than 3 cells",992
+"Czechia","1 Sep 2022","2 Aug 2023","Exact age","2022 − exact age",1981,2006,3,1344,"Retained","Meets cell rule",1427
+"Germany","1 Sep 2022","31 May 2023","5-year bands","Age band only",1993,2006,3,1092,"Retained","Meets cell rule",1462
+"Spain","8 Sep 2022","9 Jun 2023","Exact age","2022 − exact age",1982,2007,4,1801,"Retained","Meets cell rule",2330
+"Finland","1 Sep 2022","15 Jun 2023","Exact age","2022 − exact age",1983,2008,5,1802,"Retained","Meets cell rule",2004
+"France","6 Feb 2023","29 Apr 2023","10-year bands, recovered","Event year–age pairs",1982,2006,5,2674,"Retained","Meets cell rule",3027
+"England","1 Sep 2022","5 Jun 2023","Exact age","2022 − exact age",1981,2006,5,2020,"Retained","Meets cell rule",2691
+"Hungary","1 Sep 2022","15 Feb 2023","5-year bands","Age band only",1994,2007,3,1187,"Retained","Meets cell rule",1257
+"Ireland","26 Sep 2022","16 Jun 2023","Exact age","2022 − exact age",1982,2007,5,1482,"Retained","Meets cell rule",2143
+"Italy","12 Sep 2022","2 Jul 2023","Exact age","2022 − exact age",1982,2006,5,1207,"Retained","Meets cell rule",2182
+"Lithuania","16 Sep 2022","14 May 2023","Exact age","2022 − exact age",1982,2007,3,1697,"Retained","Meets cell rule",1775
+"Latvia","28 Oct 2022","16 Jun 2023","Exact age","2022 − exact age",1982,2007,3,1574,"Retained","Meets cell rule",1630
+"Portugal","21 Jan 2023","6 Aug 2023","Exact age","2022 − exact age",1982,2007,5,1183,"Retained","Meets cell rule",1713

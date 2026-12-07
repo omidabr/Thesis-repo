@@ -1,0 +1,19 @@
+built 2026-11-14 11:12:09
+native headline: 19063 respondents, 49 cells, 12 countries
+macro values of the 49 cells identical to the full-resident cells: TRUE
+                  Resolution Countries Respondents Cells Cells_per_country
+1          Annual birth year        10       16667   210             14–25
+2 Five-year bands (headline)        12       19063    49               3–5
+3             Ten-year bands        12       17864    20               1–2
+  Cells_after_country_FE_and_trends
+1                               190
+2                                25
+3                                 0
+                                                  Country_scope
+1 Retained 12-country universe; exact-birth-year countries only
+2                                  Retained 12-country universe
+3                                  Retained 12-country universe
+                     Additional_tenyear_only_files
+1                                                —
+2                                                —
+3 Austria 2/2; Denmark 1/2; Norway 0/2; Sweden 0/2

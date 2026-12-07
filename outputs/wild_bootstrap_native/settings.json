@@ -1,0 +1,44 @@
+{
+  "B": 9999,
+  "seed": 20261017,
+  "hypothesis": "beta0 = 0 (AR auxiliary regression = reduced form of the outcome on ln births)",
+  "param": "ln_births",
+  "null_imposed": true,
+  "statistic": "bootstrap-t (restricted, WCR)",
+  "bootstrap_type": "fnw11",
+  "p_val_type": "two-tailed",
+  "conf_int": false,
+  "sampling": "dqrng",
+  "nthreads": 1,
+  "engine": "R",
+  "finite_sample": "boot_ssc(adj = TRUE, fixef.K = 'none', cluster.adj = TRUE, cluster.df = 'conventional'): (N-1)/(N-K) x G/(G-1), K = all regressors incl. explicit country dummies and trends",
+  "p_value": "mean(|t_obs| < |t*|) over the B bootstrap draws (the package convention; the original sample is not one of the draws)",
+  "clusterings": {
+    "cell": {
+      "var": "ccell",
+      "weights": "rademacher",
+      "label": "country x age-band cell (main)"
+    },
+    "ctry": {
+      "var": "iso3c",
+      "weights": "webb",
+      "label": "country (sensitivity)"
+    }
+  },
+  "domains": ["NUM", "LIT", "APS"],
+  "pairs": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "version": "v6.33-1",
+  "sample": "native",
+  "input_key": "29859bbec7bc12f45bfd21bc3fc4b679",
+  "packages": {
+    "R": "R version 4.6.1 (2026-06-24 ucrt)",
+    "fwildclusterboot": "0.14.0",
+    "summclust": "0.7.2",
+    "fixest": "0.14.2",
+    "dqrng": "0.4.1"
+  },
+  "created": "2026-10-19 21:47:53",
+  "driver": "analysis/scripts/v6_33_wild_bootstrap_ar.R",
+  "auxiliary_regression": "y ~ ln_births + female + pared_f + ln_gdp_b1 + edu_spend + unemp_rate + i(iso3c) + i(iso3c, tr)",
+  "restricted_model": "y ~ female + pared_f + ln_gdp_b1 + edu_spend + unemp_rate + i(iso3c) + i(iso3c, tr)"
+}
